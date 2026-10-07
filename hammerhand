@@ -9,6 +9,8 @@ HELPER_ROOT=$(dirname $(readlink -f $0))
 export HELMSDEEP_EXTENSION_DIR_ROOT=${HELMSDEEP_EXTENSION_DIR_ROOT:-"${HOME}/.lxe/extensions/helmsdeep/"}
 export HELMSDEEP_UNIT_EXTENSION_DIR=${HELMSDEEP_UNIT_EXTENSION_DIR:-"${HELMSDEEP_EXTENSION_DIR_ROOT}/units"}
 
+export SHELL_ESC_VAR='$'
+
 source ${HELPER_ROOT}/lib.hd
 source ${HELPER_ROOT}/kust.hd
 
@@ -124,7 +126,7 @@ lxe_launch_helper()
 k()
 {
 	_rh_try_ret_help 'Shorthand runner for kubectl which can receive extra settings from ENV'
-
+	
 	# See context: kubectl config get-contexts
 
 	# Ensure kubectl is installed and available
@@ -175,12 +177,20 @@ EOF
 hd()
 {
 	# Run helmsdeep. For internal use
+	if [ ! -z $VERBOSE ]
+	then
+		echo "Helmsdeep execute: $@"
+	fi
 	(lxe_launch_helper "$@")
 }
 
 hammerhand()
 {
 	# Run helmsdeep. For internal use
+	if [ ! -z $VERBOSE ]
+	then
+		echo "Helmsdeep execute: $@"
+	fi
 	(lxe_launch_helper "$@")
 }
 

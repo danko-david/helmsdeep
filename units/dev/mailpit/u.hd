@@ -1,0 +1,6 @@
+
+deploy()
+{
+	_rh_try_ret_help 'Deploy Mailpit SMTP mail collector service'
+	hd_env_apply_config mailpit.yml
+}

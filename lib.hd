@@ -24,6 +24,28 @@ kns()
 	k get ns $1 > /dev/null || k create namespace $1
 }
 
+hd_deploy_chart()
+{
+	hd_manage_vars
+	
+	local CUSTOMIZER_FILE=$(mktemp)
+	
+	cat ${HD_UNIT_DIR}/$3 | envsubst > "$CUSTOMIZER_FILE"
+	
+	if [ -z "$K8S_CLUSTER" ]
+	then
+		helm upgrade --install $1 $2 \
+			--namespace ${NAMESPACE} \
+			-f $CUSTOMIZER_FILE
+	else
+		
+		helm --kube-context="$K8S_CLUSTER" upgrade --install $1 $2 \
+			--namespace ${NAMESPACE} \
+			-f $CUSTOMIZER_FILE
+	fi
+	rm $CUSTOMIZER_FILE
+}
+
 hd_apply_config()
 {
 	# ensure namespace created

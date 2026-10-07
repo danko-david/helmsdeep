@@ -24,7 +24,7 @@ cicd_prepare()
 	done
 
 	echo "Install kind"
-	go install sigs.k8s.io/kind@v0.33.0
+	go install sigs.k8s.io/kind@latest
 	echo "Create cluster"
 	/root/go/bin/kind create cluster
 }

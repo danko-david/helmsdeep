@@ -160,3 +160,15 @@ restore()
     echo "[WARNING] Monitor 'kubectl get pods -A' to ensure proper scheduling."
     echo "=========================================================="
 }
+
+print_services()
+{
+    _rh_try_ret_help 'Print all internal URL'
+    k get svc -A -o go-template='{{range .items}}{{$ns:=.metadata.namespace}}{{$name:=.metadata.name}}{{range .spec.ports}}{{printf "%s.%s.svc.cluster.local:%d\n" $name $ns .port}}{{end}}{{end}}'
+}
+
+clean_pods()
+{
+    _rh_try_ret_help 'Clear failed containers'
+    k delete pods --all-namespaces --field-selector status.phase=Failed
+}
