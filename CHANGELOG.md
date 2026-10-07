@@ -1,0 +1,40 @@
+# Changelog
+
+Versions before `1.0.0` are prototypes. Versions up to `0.5.0` were reconstructed from the git
+history and are not tagged.
+
+0.6.0:
+	- `apps/supabase` rewritten: deploys the community helm chart (pinned to 0.8.0) as `$RELEASE`, generates its keys and passwords on the first deploy and keeps them in the cluster instead of using the chart's public demo values, sets the public URL, and adds ingress on the API gateway when `$HOST` is given. New commands: `print_keys`, `check`, `forward_api_port`, `forward_db_port`. The release is now named `supabase` (was `supabase-demo`) and needs `openssl` on the machine that deploys.
+	- New unit `dev/mailpit`: SMTP mail collector.
+	- `dev/ops print_services` prints the in-cluster address of every service, `dev/ops clean_pods` deletes failed pods.
+	- Helm charts can be deployed with an envsubst rendered values file (`hd_deploy_chart`); extra arguments are passed on to helm and a failed install is reported as a failure.
+	- A literal dollar sign can be written in templates as `${SHELL_ESC_VAR}`.
+	- Fix: the `deployment_allow_control_plane` customizer produced an invalid patch (misspelled kind, tolerations in the wrong place).
+	- Fix: `ingress/traefik` no longer exports the shell's `PATH` as a template default.
+	- Fix: help text of `apps/vprofile deploy`, the redirect example in the README.
+	- Removed the unused haproxy GatewayClass file from `ingress/serviceport`.
+	- README describes how to run the tests in a container; added `CHANGELOG.md`, `TODO.md`, `AGENTS.md`, `CLAUDE.md`.
+
+0.5.0:
+	- Customizers: `KUST="name ..."` patches a unit's output through kustomize before applying, `hammerhand kust` lists them, `HD_STRICT` makes an unknown one an error. Own customizers can be added in the extension directory's `kust.hd`.
+	- `service/ipfs`: the hard coded control plane toleration is replaced by a customizer; new `drop_ipfs_headers` customizer hides the IPFS response headers of served pages.
+	- New unit `storage/local-path`: rancher local-path storage provisioner.
+	- `cicd` script and GitLab pipeline: deploys the sample units into a kind cluster and checks their URLs.
+
+0.4.0:
+	- The tool is renamed from `hd` to `hammerhand`; `hd` stays as the name units use to call each other.
+	- Added `README.md` with production and development examples.
+	- The directory of custom units can be set with `HELMSDEEP_EXTENSION_DIR_ROOT` / `HELMSDEEP_UNIT_EXTENSION_DIR`, default `~/.lxe/extensions/helmsdeep/`.
+
+0.3.0:
+	- New unit `tools/redirect`: HTTP redirect of a host to another URL.
+	- `ingress/traefik`: the entrypoint can be set with `INGRESS_ENTRYPOINT`.
+	- Fix `service/ipfs` daemonset: one volume per node, internal networking, pinning follows `NAMESPACE`.
+
+0.2.0:
+	- New units: `apps/vprofile`, `apps/testwebapp` (replaces `testapp`), `ingress/serviceport`, `service/registry`, `tools/servedir`.
+	- `service/ipfs`: garbage collection of unreferenced content and deploying a local folder as a site.
+	- The tool can be called from any directory or through a symlink, and also finds custom units under `~/.lxe/hd/units`.
+
+0.1.0:
+	- Initial version: the `hd` helper script and the units `apps/supabase`, `apps/testapp`, `dev/debug`, `dev/ops`, `ingress/traefik`, `service/ipfs`.

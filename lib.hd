@@ -36,14 +36,16 @@ hd_deploy_chart()
 	then
 		helm upgrade --install $1 $2 \
 			--namespace ${NAMESPACE} \
-			-f $CUSTOMIZER_FILE
+			-f $CUSTOMIZER_FILE "${@:4}"
 	else
 		
 		helm --kube-context="$K8S_CLUSTER" upgrade --install $1 $2 \
 			--namespace ${NAMESPACE} \
-			-f $CUSTOMIZER_FILE
+			-f $CUSTOMIZER_FILE "${@:4}"
 	fi
+	local ret=$?
 	rm $CUSTOMIZER_FILE
+	return $ret
 }
 
 hd_apply_config()

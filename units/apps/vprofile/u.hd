@@ -1,7 +1,7 @@
 
 deploy()
 {
-	_rh_try_ret_help 'Deploy supabase with default configs'
+	_rh_try_ret_help 'Deploy vprofile demo app, with app.$HOST_BASE ingress if HOST_BASE is specified'
 	hd_env_apply_config deploy.yml
 	if [ -z "$HOST_BASE" ]
 	then

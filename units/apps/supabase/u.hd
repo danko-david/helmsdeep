@@ -1,10 +1,134 @@
 
+SUPABASE_CHART_REPO=https://supabase-community.github.io/supabase-kubernetes
+
+hd_var_defaults()
+{
+	RELEASE=${RELEASE:-supabase}
+	SUPABASE_CHART_VERSION=${SUPABASE_CHART_VERSION:-0.8.0}
+	STORAGE_SIZE=${STORAGE_SIZE:-5Gi}
+	DASHBOARD_USERNAME=${DASHBOARD_USERNAME:-supabase}
+
+	# the address users reach the API gateway (kong) on, without $HOST it is the forward_api_port one
+	if [ -z "$SUPABASE_PUBLIC_URL" ]
+	then
+		if [ -z "$HOST" ]
+		then
+			SUPABASE_PUBLIC_URL=http://localhost:8000
+		else
+			SUPABASE_PUBLIC_URL=http://${HOST}
+		fi
+	fi
+}
+
+supabase_b64url()
+{
+	openssl base64 -A | tr '+/' '-_' | tr -d '='
+}
+
+supabase_jwt()
+{
+	# prints a HS256 API key for role $1 signed with secret $2, valid for 10 years
+	local now=$(date +%s)
+	local head=$(printf '%s' '{"alg":"HS256","typ":"JWT"}' | supabase_b64url)
+	local body=$(printf '{"role":"%s","iss":"supabase","iat":%s,"exp":%s}' "$1" "$now" "$(expr $now + 315360000)" | supabase_b64url)
+	local sign=$(printf '%s' "$head.$body" | openssl dgst -sha256 -hmac "$2" -binary | supabase_b64url)
+	echo "$head.$body.$sign"
+}
+
+supabase_load_keys()
+{
+	# Keys are generated once and kept in the cluster, so a redeploy never changes them.
+	# A value given in the environment at the first deploy is used instead of a generated one.
+	local secret="${RELEASE}-hd-keys"
+
+	if ! command -v openssl &> /dev/null
+	then
+		echo "[ERROR] 'openssl' command line tool not found in PATH."
+		return 1
+	fi
+
+	if ! k get secret "$secret" -n "$NAMESPACE" > /dev/null 2>&1
+	then
+		echo "Generating keys into secret $secret"
+		local jwt_secret=${SUPABASE_JWT_SECRET:-$(openssl rand -hex 32)}
+		k create secret generic "$secret" -n "$NAMESPACE" \
+			--from-literal=SUPABASE_JWT_SECRET="$jwt_secret" \
+			--from-literal=SUPABASE_ANON_KEY="$(supabase_jwt anon "$jwt_secret")" \
+			--from-literal=SUPABASE_SERVICE_KEY="$(supabase_jwt service_role "$jwt_secret")" \
+			--from-literal=SUPABASE_DB_PASSWORD="${SUPABASE_DB_PASSWORD:-$(openssl rand -hex 24)}" \
+			--from-literal=SUPABASE_DASHBOARD_PASSWORD="${SUPABASE_DASHBOARD_PASSWORD:-$(openssl rand -hex 16)}" \
+			--from-literal=SUPABASE_REALTIME_KEY_BASE="$(openssl rand -hex 32)" \
+			--from-literal=SUPABASE_REALTIME_ENC_KEY="$(openssl rand -hex 8)" \
+			--from-literal=SUPABASE_META_CRYPTO_KEY="$(openssl rand -hex 32)" \
+			--from-literal=SUPABASE_S3_KEY_ID="$(openssl rand -hex 16)" \
+			--from-literal=SUPABASE_S3_ACCESS_KEY="$(openssl rand -hex 32)" \
+			|| return 1
+	fi
+
+	local line
+	while read -r line
+	do
+		export "$line"
+	done < <(k get secret "$secret" -n "$NAMESPACE" -o go-template='{{range $k, $v := .data}}{{$k}}={{$v | base64decode}}{{"\n"}}{{end}}')
+
+	if [ -z "$SUPABASE_JWT_SECRET" ]
+	then
+		echo "[ERROR] Can not read keys from secret $secret"
+		return 1
+	fi
+}
+
 deploy()
 {
-	_rh_try_ret_help 'Deploy supabase with default configs'
-	helm repo add supabase https://supabase-community.github.io/supabase-kubernetes
-	helm repo update
+	_rh_try_ret_help 'Deploy supabase from the community helm chart as $RELEASE (default: supabase), with $HOST ingress if specified'
 	hd_manage_vars
-	helm upgrade --install supabase-demo supabase/supabase --namespace ${NAMESPACE}
-	# -f supabase-values.yml
+	kns $NAMESPACE
+	supabase_load_keys || return 1
+	hd_deploy_chart $RELEASE supabase supabase-values.yml --repo $SUPABASE_CHART_REPO --version $SUPABASE_CHART_VERSION || return 1
+	SERVICE=${RELEASE}-supabase-kong PORT=8000 hammerhand u ingress/traefik ing_srv_short
+}
+
+print_keys()
+{
+	_rh_try_ret_help 'Print the dashboard login and the API keys of $RELEASE'
+	hd_manage_vars
+	supabase_load_keys || return 1
+	cat << EOF
+URL:                ${SUPABASE_PUBLIC_URL}
+Dashboard user:     ${DASHBOARD_USERNAME}
+Dashboard password: ${SUPABASE_DASHBOARD_PASSWORD}
+anon key:           ${SUPABASE_ANON_KEY}
+service_role key:   ${SUPABASE_SERVICE_KEY}
+DB password:        ${SUPABASE_DB_PASSWORD}
+EOF
+}
+
+check()
+{
+	_rh_try_ret_help 'Wait for $RELEASE to start, then check that the dashboard answers on $SUPABASE_PUBLIC_URL (default: http://$HOST)'
+	hd_manage_vars
+	supabase_load_keys || return 1
+	k rollout status statefulset/${RELEASE}-supabase-db -n ${NAMESPACE} --timeout=600s || return 1
+	k rollout status deployment/${RELEASE}-supabase-kong -n ${NAMESPACE} --timeout=600s || return 1
+	k rollout status deployment/${RELEASE}-supabase-studio -n ${NAMESPACE} --timeout=600s || return 1
+	if ! curl -sL --fail -o /dev/null -u "${DASHBOARD_USERNAME}:${SUPABASE_DASHBOARD_PASSWORD}" "${SUPABASE_PUBLIC_URL}"
+	then
+		echo "Dashboard failed: ${SUPABASE_PUBLIC_URL}"
+		return 1
+	fi
+	echo "Dashboard is up: ${SUPABASE_PUBLIC_URL}"
+}
+
+forward_api_port()
+{
+	_rh_try_ret_help 'Forwards the API gateway and dashboard to http://localhost:8000'
+	hd_manage_vars
+	k port-forward svc/${RELEASE}-supabase-kong 8000:8000 -n ${NAMESPACE}
+}
+
+forward_db_port()
+{
+	_rh_try_ret_help 'Forwards postgres to localhost:5432'
+	hd_manage_vars
+	k port-forward svc/${RELEASE}-supabase-db 5432:5432 -n ${NAMESPACE}
 }

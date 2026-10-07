@@ -31,7 +31,7 @@ INGRESS_NAME=git-jvx INGRESS_HOST=git.javaexperience.eu IPFS_CID=QmUt4yYjUg9QMzj
 INGRESS_NAME=mvn-jvx INGRESS_HOST=maven.javaexperience.eu IPFS_CID=QmQX53dGEP2UwYg3bo5Ksd4eenghkHQGyWV7NwkRSfRyFa IPFS_CID_PIN=true hammerhand u service/ipfs serve_page
 
 # deploy redirect on main domain
-NAME=jvx javaexperience.eu REDIRECT_TARGET=https://maven.javaexperience.eu hammerhand u tools/redirect deploy
+NAME=jvx INGRESS_HOST=javaexperience.eu REDIRECT_TARGET=https://maven.javaexperience.eu hammerhand u tools/redirect deploy
 ```
 
 ## Usage example (dev functions)
@@ -63,10 +63,11 @@ INGRESS_NAME=szabilinux INGRESS_HOST=szabilinux.${DOMAIN_ROOT} IPFS_CID=bafybeig
 # Open up IPFS endpoint, you can directly access http://ipfs.${DOMAIN_ROOT}/ipfs/$CID
 INGRESS_NAME=ipfs-direct-gateway INGRESS_HOST=ipfs.${DOMAIN_ROOT} SERVICE=ipfs-service PORT=8080 hammerhand u ingress/traefik ing_srv_host
 
-# deploys a supabase stack and set up ingress
-hammerhand u apps/supabase deploy
-INGRESS_NAME=supabase-studio INGRESS_HOST=supabase-studio.${DOMAIN_ROOT} SERVICE=supabase-demo-supabase-studio PORT=3000 hammerhand u ingress/traefik ing_srv_host
-INGRESS_NAME=supabase-studio-api INGRESS_HOST=supabase-api.${DOMAIN_ROOT} SERVICE=supabase-demo-supabase-kong PORT=8000 hammerhand u ingress/traefik ing_srv_host
+# deploys a supabase stack (community helm chart) with ingress on its API gateway, the dashboard is served there too
+# keys and passwords are generated on the first deploy and kept in the cluster
+HOST=supabase.${DOMAIN_ROOT} hammerhand u apps/supabase deploy
+# prints the dashboard login and the API keys
+HOST=supabase.${DOMAIN_ROOT} hammerhand u apps/supabase print_keys
 
 # deploys a testapp
 HOST=test.${DOMAIN_ROOT} hd u apps/testwebapp deploy
@@ -74,3 +75,27 @@ HOST=test.${DOMAIN_ROOT} hd u apps/testwebapp deploy
 # deploys static file hosting
 HOST=files.${DOMAIN_ROOT} NAME=files DIR_LISTING=true SERVE_PATH=/static_files hammerhand u tools/servedir deploy
 ```
+
+## Testing
+
+The test is the `cicd` script: it creates a [kind](https://kind.sigs.k8s.io/) cluster, deploys the
+sample units listed above and checks that their URLs answer. It is a smoke test of a successful
+deploy, not more.
+
+It installs kind, edits `/etc/hosts` and deletes the cluster when it finishes, so do not run it
+directly on your machine. Run it inside the build container, which needs Docker on the host:
+
+```bash
+# opens a shell in a privileged lxeu/devops-build-image container, the repository is mounted at /code
+./cicd cicd_launch_tmp_container
+
+# then inside the container
+cd /code
+./cicd cicd_test
+```
+
+The steps can be run one by one as well: `cicd_prepare`, `cicd_deploy_samples`,
+`cicd_test_deploy_samples`, `cicd_teardown`.
+
+The GitLab pipeline (`.gitlab-ci.yml`) calls the same `./cicd cicd_test`, but the Docker runner can
+not start a kind cluster inside the job container, so it does not pass there yet. See `TODO.md`.

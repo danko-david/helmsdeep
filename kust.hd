@@ -37,23 +37,21 @@ EOF
 
 kust_deployment_allow_control_plane()
 {
-	_kust_try_ret_help 'Allow schedule on control plane in Deploment'
+	_kust_try_ret_help 'Allow schedule on control plane in Deployment'
 
     cat << EOF >> $HD_KUSTOMISATION_FILE
 ---
 apiVersion: apps/v1
-kind: Deploment
+kind: Deployment
 metadata:
   name: ${DEPLOYMENT_NAME}
   namespace: ${NAMESPACE}
 spec:
-  tolerations:
-  - key: "node-role.kubernetes.io/control-plane"
-    operator: "Exists"
-    effect: "NoSchedule"
+  template:
+    spec:
+      tolerations:
+      - key: "node-role.kubernetes.io/control-plane"
+        operator: "Exists"
+        effect: "NoSchedule"
 EOF
 }
-
-
-
-

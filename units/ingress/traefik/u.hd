@@ -7,7 +7,6 @@ hd_prepare()
 
 hd_var_defaults()
 {
-	export PATH=${PATH:-/}
 	export INGRESS_ENTRYPOINT=${INGRESS_ENTRYPOINT:-web}
 }
 

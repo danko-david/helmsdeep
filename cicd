@@ -58,10 +58,8 @@ cicd_deploy_samples()
 	# Open up IPFS endpoint, you can directly access http://ipfs.${DOMAIN_ROOT}/ipfs/$CID
 	INGRESS_NAME=ipfs-direct-gateway INGRESS_HOST=ipfs.${DOMAIN_ROOT} SERVICE=ipfs-service PORT=8080 hammerhand u ingress/traefik ing_srv_host
 
-	# deploys a supabase stack and set up ingress
-	hammerhand u apps/supabase deploy
-	INGRESS_NAME=supabase-studio INGRESS_HOST=supabase-studio.${DOMAIN_ROOT} SERVICE=supabase-demo-supabase-studio PORT=3000 hammerhand u ingress/traefik ing_srv_host
-	INGRESS_NAME=supabase-studio-api INGRESS_HOST=supabase-api.${DOMAIN_ROOT} SERVICE=supabase-demo-supabase-kong PORT=8000 hammerhand u ingress/traefik ing_srv_host
+	# deploys a supabase stack with ingress on the API gateway (the dashboard is served there too)
+	HOST=supabase.${DOMAIN_ROOT} hammerhand u apps/supabase deploy
 
 	# deploys a testapp
 	HOST=test.${DOMAIN_ROOT} hd u apps/testwebapp deploy
@@ -86,8 +84,8 @@ cicd_test_deploy_samples()
 {
 	_rh_try_ret_help 'Run tests after deploy. Warning: it modifies /etc/hosts!'
 
-	PLAIN_HTTP_ENDS="maven szabilinux supabase-studio files"
-	ETC_ADDR="ipfs"
+	PLAIN_HTTP_ENDS="maven szabilinux files"
+	ETC_ADDR="ipfs supabase"
 
 	IP=$(docker exec -it kind-control-plane hostname -i  | grep -oP '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+')
 
@@ -107,6 +105,9 @@ cicd_test_deploy_samples()
 		
 		## test IPFS endpoint
 		test_url http://ipfs.${DOMAIN_ROOT}/ipfs/QmUNLLsPACCz1vLxQVkXqqLX5R1X345qqfHbsf67hvA3Nn
+
+		## test supabase: waits for the stack, then logs in to the dashboard
+		HOST=supabase.${DOMAIN_ROOT} hammerhand u apps/supabase check || exit 1
 
 }
 
