@@ -53,9 +53,9 @@ environment:
     - name: GOTRUE_API_PORT
       value: "9999"
     - name: GOTRUE_SITE_URL
-      value: "${SUPABASE_PUBLIC_URL}"
+      value: "${SUPABASE_SITE_URL}"
     - name: GOTRUE_URI_ALLOW_LIST
-      value: "*"
+      value: "${SUPABASE_REDIRECT_URLS}"
     - name: GOTRUE_DISABLE_SIGNUP
       value: "false"
     - name: GOTRUE_JWT_DEFAULT_GROUP_NAME
@@ -71,7 +71,7 @@ environment:
     - name: GOTRUE_MAILER_AUTOCONFIRM
       value: "true"
     - name: GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED
-      value: "false"
+      value: "${SUPABASE_ANONYMOUS_USERS}"
     - name: GOTRUE_SMTP_ADMIN_EMAIL
       value: "SMTP_ADMIN_MAIL"
     - name: GOTRUE_SMTP_HOST
@@ -92,6 +92,33 @@ environment:
       value: "/auth/v1/verify"
     - name: GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE
       value: "/auth/v1/verify"
+    # login providers, a provider is enabled by storing its client with set_oauth (see u.hd)
+    - name: GOTRUE_EXTERNAL_GOOGLE_ENABLED
+      value: "${SUPABASE_OAUTH_GOOGLE_ENABLED}"
+    - name: GOTRUE_EXTERNAL_GOOGLE_CLIENT_ID
+      value: "${SUPABASE_OAUTH_GOOGLE_CLIENT_ID}"
+    - name: GOTRUE_EXTERNAL_GOOGLE_SECRET
+      value: "${SUPABASE_OAUTH_GOOGLE_SECRET}"
+    - name: GOTRUE_EXTERNAL_GOOGLE_REDIRECT_URI
+      value: "${SUPABASE_OAUTH_CALLBACK_URL}"
+    - name: GOTRUE_EXTERNAL_FACEBOOK_ENABLED
+      value: "${SUPABASE_OAUTH_FACEBOOK_ENABLED}"
+    - name: GOTRUE_EXTERNAL_FACEBOOK_CLIENT_ID
+      value: "${SUPABASE_OAUTH_FACEBOOK_CLIENT_ID}"
+    - name: GOTRUE_EXTERNAL_FACEBOOK_SECRET
+      value: "${SUPABASE_OAUTH_FACEBOOK_SECRET}"
+    - name: GOTRUE_EXTERNAL_FACEBOOK_REDIRECT_URI
+      value: "${SUPABASE_OAUTH_CALLBACK_URL}"
+    - name: GOTRUE_EXTERNAL_GITLAB_ENABLED
+      value: "${SUPABASE_OAUTH_GITLAB_ENABLED}"
+    - name: GOTRUE_EXTERNAL_GITLAB_CLIENT_ID
+      value: "${SUPABASE_OAUTH_GITLAB_CLIENT_ID}"
+    - name: GOTRUE_EXTERNAL_GITLAB_SECRET
+      value: "${SUPABASE_OAUTH_GITLAB_SECRET}"
+    - name: GOTRUE_EXTERNAL_GITLAB_REDIRECT_URI
+      value: "${SUPABASE_OAUTH_CALLBACK_URL}"
+    - name: GOTRUE_EXTERNAL_GITLAB_URL
+      value: "${SUPABASE_GITLAB_URL}"
 
   studio:
     - name: HOSTNAME

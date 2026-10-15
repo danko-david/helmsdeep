@@ -18,7 +18,15 @@ hd_var_defaults()
 			SUPABASE_PUBLIC_URL=http://${HOST}
 		fi
 	fi
+
+	# where auth sends the user back after a login, and which other addresses it may send them to
+	SUPABASE_SITE_URL=${SUPABASE_SITE_URL:-$SUPABASE_PUBLIC_URL}
+	SUPABASE_REDIRECT_URLS=${SUPABASE_REDIRECT_URLS:-*}
+	SUPABASE_ANONYMOUS_USERS=${SUPABASE_ANONYMOUS_USERS:-false}
+	SUPABASE_GITLAB_URL=${SUPABASE_GITLAB_URL:-https://gitlab.com}
 }
+
+SUPABASE_OAUTH_PROVIDERS="google facebook gitlab"
 
 supabase_b64url()
 {
@@ -78,12 +86,67 @@ supabase_load_keys()
 	fi
 }
 
+supabase_load_oauth()
+{
+	# Login providers are enabled by storing their client in the ${RELEASE}-hd-oauth secret
+	# (set_oauth). A provider without a client stays disabled.
+	local secret="${RELEASE}-hd-oauth"
+	local line
+	if k get secret "$secret" -n "$NAMESPACE" > /dev/null 2>&1
+	then
+		while read -r line
+		do
+			export "SUPABASE_OAUTH_$line"
+		done < <(k get secret "$secret" -n "$NAMESPACE" -o go-template='{{range $k, $v := .data}}{{$k}}={{$v | base64decode}}{{"\n"}}{{end}}')
+	fi
+
+	local p P id_var
+	for p in $SUPABASE_OAUTH_PROVIDERS
+	do
+		P=${p^^}
+		id_var=SUPABASE_OAUTH_${P}_CLIENT_ID
+		if [ -z "${!id_var}" ]
+		then
+			export SUPABASE_OAUTH_${P}_ENABLED=false
+		else
+			export SUPABASE_OAUTH_${P}_ENABLED=true
+		fi
+	done
+	export SUPABASE_OAUTH_CALLBACK_URL="${SUPABASE_PUBLIC_URL}/auth/v1/callback"
+}
+
+set_oauth()
+{
+	_rh_try_ret_help 'Enable login with provider $1 (google, facebook, gitlab) using OAuth client id $2, the client secret is read from stdin; redeploy to apply'
+	hd_manage_vars
+	local p=$1
+	local P=${p^^}
+	if [[ " $SUPABASE_OAUTH_PROVIDERS " != *" $p "* ]] || [ -z "$2" ]
+	then
+		echo "Usage: set_oauth <$SUPABASE_OAUTH_PROVIDERS> <client id>, client secret on stdin"
+		return 1
+	fi
+	local client_secret
+	read -r client_secret
+	if [ -z "$client_secret" ]
+	then
+		echo "[ERROR] No client secret on stdin"
+		return 1
+	fi
+	kns $NAMESPACE
+	local secret="${RELEASE}-hd-oauth"
+	k get secret "$secret" -n "$NAMESPACE" > /dev/null 2>&1 || k create secret generic "$secret" -n "$NAMESPACE" || return 1
+	k patch secret "$secret" -n "$NAMESPACE" --type merge -p "$(printf '{"stringData":{"%s_CLIENT_ID":"%s","%s_SECRET":"%s"}}' "$P" "$2" "$P" "$client_secret")" > /dev/null || return 1
+	echo "Login with $p is set, redeploy to apply. Callback URL to register at the provider: ${SUPABASE_PUBLIC_URL}/auth/v1/callback"
+}
+
 deploy()
 {
 	_rh_try_ret_help 'Deploy supabase from the community helm chart as $RELEASE (default: supabase), with $HOST ingress if specified'
 	hd_manage_vars
 	kns $NAMESPACE
 	supabase_load_keys || return 1
+	supabase_load_oauth || return 1
 	hd_deploy_chart $RELEASE supabase supabase-values.yml --repo $SUPABASE_CHART_REPO --version $SUPABASE_CHART_VERSION || return 1
 	SERVICE=${RELEASE}-supabase-kong PORT=8000 hammerhand u ingress/traefik ing_srv_short
 }
@@ -101,6 +164,23 @@ anon key:           ${SUPABASE_ANON_KEY}
 service_role key:   ${SUPABASE_SERVICE_KEY}
 DB password:        ${SUPABASE_DB_PASSWORD}
 EOF
+}
+
+print_auth()
+{
+	_rh_try_ret_help 'Print the login settings of $RELEASE: site URL, anonymous users, enabled providers and the callback URL to register at them'
+	hd_manage_vars
+	supabase_load_oauth || return 1
+	local p en
+	echo "Site URL:          ${SUPABASE_SITE_URL}"
+	echo "Redirect URLs:     ${SUPABASE_REDIRECT_URLS}"
+	echo "Anonymous users:   ${SUPABASE_ANONYMOUS_USERS}"
+	echo "Callback URL:      ${SUPABASE_OAUTH_CALLBACK_URL}"
+	for p in $SUPABASE_OAUTH_PROVIDERS
+	do
+		en=SUPABASE_OAUTH_${p^^}_ENABLED
+		echo "Login with $p: ${!en}"
+	done
 }
 
 check()

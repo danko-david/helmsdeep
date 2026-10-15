@@ -68,6 +68,11 @@ INGRESS_NAME=ipfs-direct-gateway INGRESS_HOST=ipfs.${DOMAIN_ROOT} SERVICE=ipfs-s
 HOST=supabase.${DOMAIN_ROOT} hammerhand u apps/supabase deploy
 # prints the dashboard login and the API keys
 HOST=supabase.${DOMAIN_ROOT} hammerhand u apps/supabase print_keys
+# login: anonymous sign-in, where a login returns to, and login with google, facebook or gitlab
+# (client secret on stdin, stored in the cluster; print_auth shows the callback URL to register)
+HOST=supabase.${DOMAIN_ROOT} SUPABASE_ANONYMOUS_USERS=true SUPABASE_SITE_URL=https://www.example.com hammerhand u apps/supabase deploy
+echo "$CLIENT_SECRET" | HOST=supabase.${DOMAIN_ROOT} hammerhand u apps/supabase set_oauth google "$CLIENT_ID"
+HOST=supabase.${DOMAIN_ROOT} hammerhand u apps/supabase print_auth
 
 # deploys a testapp
 HOST=test.${DOMAIN_ROOT} hd u apps/testwebapp deploy
