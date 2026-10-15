@@ -6,8 +6,11 @@
 
 HELPER_ROOT=$(dirname $(readlink -f $0))
 
-export HELMSDEEP_EXTENSION_DIR_ROOT=${HELMSDEEP_EXTENSION_DIR_ROOT:-"${HOME}/.lxe/extensions/helmsdeep/"}
-export HELMSDEEP_UNIT_EXTENSION_DIR=${HELMSDEEP_UNIT_EXTENSION_DIR:-"${HELMSDEEP_EXTENSION_DIR_ROOT}/units"}
+# Extension roots separated by colon, like PATH. Each may have a units directory and a kust.hd.
+# A later root wins over an earlier one, and all of them win over the built-in units.
+export HELMSDEEP_EXTENSION_DIR_ROOT=${HELMSDEEP_EXTENSION_DIR_ROOT:-"${HOME}/.lxe/extensions/helmsdeep/:./.helmsdeep"}
+# Optional: more unit directories (colon separated), searched after the ones of the roots.
+export HELMSDEEP_UNIT_EXTENSION_DIR
 
 export SHELL_ESC_VAR='$'
 
@@ -19,12 +22,13 @@ list_units()
 	_rh_try_ret_help 'List units'
 	find ${HELPER_ROOT}/units/ | grep -oP "(?<=units/)(.*)(?=/u.hd$)"
 
-	if [ -d $HELMSDEEP_UNIT_EXTENSION_DIR ]
-	then
+	local dir
+	while read -r dir
+	do
 		echo ""
-		echo "Custom units in $HELMSDEEP_UNIT_EXTENSION_DIR:"
-		find $HELMSDEEP_UNIT_EXTENSION_DIR | grep -oP "(?<=units/)(.*)(?=/u.hd$)"
-	fi
+		echo "Custom units in $dir:"
+		find "$dir" -name u.hd -printf '%P\n' | sed 's|/u.hd$||'
+	done < <(hd_unit_extension_dirs)
 }
 
 u()
@@ -33,11 +37,15 @@ u()
 	unit="${HELPER_ROOT}/units/$1/u.hd"
 	HD_UNIT_DIR="${HELPER_ROOT}/units/$1"
 
-	if [ -e "$HELMSDEEP_UNIT_EXTENSION_DIR/$1/u.hd" ]
-	then
-		unit="$HELMSDEEP_UNIT_EXTENSION_DIR/$1/u.hd"
-		HD_UNIT_DIR="$HELMSDEEP_UNIT_EXTENSION_DIR/$1"
-	fi
+	local dir
+	while read -r dir
+	do
+		if [ -e "$dir/$1/u.hd" ]
+		then
+			unit="$dir/$1/u.hd"
+			HD_UNIT_DIR="$dir/$1"
+		fi
+	done < <(hd_unit_extension_dirs)
 
 	if [ ! -e "$unit" ]
 	then
@@ -51,6 +59,13 @@ u()
 
 	source $unit
 	lxe_launch_helper "$@"
+}
+
+
+run_tests()
+{
+	_rh_try_ret_help 'Run the offline tests (no cluster or network needed)'
+	${HELPER_ROOT}/tests/offline "$@"
 }
 
 
@@ -153,7 +168,8 @@ at one time like:
 KUST="deployment_allow_control_plane drop_ipfs_headers"
 
 Keep in mind, some customizers only available in it's own unit.
-You can add global customizers in ${HELMSDEEP_EXTENSION_DIR_ROOT}/kust.hd
+You can add your own customizers in the kust.hd file of an extension directory:
+$(hd_extension_dirs)
 
 Available kustomizers:
 

@@ -1,5 +1,41 @@
 #!/bin/bash
 
+hd_extension_dirs()
+{
+	# prints the existing extension roots with absolute path, one per line
+	local IFS=':'
+	local dir
+	for dir in $HELMSDEEP_EXTENSION_DIR_ROOT
+	do
+		if [ -d "$dir" ]
+		then
+			readlink -f "$dir"
+		fi
+	done
+}
+
+hd_unit_extension_dirs()
+{
+	# prints the existing custom unit directories, one per line, the last one wins
+	local dir
+	while read -r dir
+	do
+		if [ -d "$dir/units" ]
+		then
+			echo "$dir/units"
+		fi
+	done < <(hd_extension_dirs)
+
+	local IFS=':'
+	for dir in $HELMSDEEP_UNIT_EXTENSION_DIR
+	do
+		if [ -d "$dir" ]
+		then
+			readlink -f "$dir"
+		fi
+	done
+}
+
 hd_glob_var_init()
 {
 	NAMESPACE=${NAMESPACE:-default}

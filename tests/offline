@@ -1,0 +1,179 @@
+#!/bin/bash
+
+# Offline tests of hammerhand: no cluster, no network. Run with: ./hammerhand run_tests
+# Every test_* function is one behaviour. It runs in an empty temporary directory which is
+# also its HOME, so nothing of the real user is read or touched.
+# Run only some of them by giving their names as arguments.
+
+ROOT=$(dirname $(dirname $(readlink -f $0)))
+HH=${ROOT}/hammerhand
+
+make_unit()
+{
+	# creates unit $2 under directory $1 with a "hello" command that prints $3
+	mkdir -p "$1/$2"
+	cat << END > "$1/$2/u.hd"
+hello()
+{
+	_rh_try_ret_help 'Say hello'
+	echo "$3"
+}
+
+where()
+{
+	_rh_try_ret_help 'Print the directory of the unit'
+	echo "\$HD_UNIT_DIR"
+}
+END
+}
+
+make_customizer()
+{
+	# creates a kust.hd in directory $1 with a customizer named kust_$2
+	mkdir -p "$1"
+	cat << END > "$1/kust.hd"
+kust_$2()
+{
+	_kust_try_ret_help 'Customizer $2'
+}
+END
+}
+
+assert_contains()
+{
+	if ! grep -qF -- "$2" <<< "$1"
+	then
+		echo "expected to find: $2"
+		echo "in output:"
+		echo "$1"
+		exit 1
+	fi
+}
+
+assert_not_contains()
+{
+	if grep -qF -- "$2" <<< "$1"
+	then
+		echo "expected not to find: $2"
+		echo "in output:"
+		echo "$1"
+		exit 1
+	fi
+}
+
+test_built_in_units_are_listed_when_no_extension_directory_exists()
+{
+	out=$($HH list_units)
+	assert_contains "$out" "ingress/traefik"
+	assert_not_contains "$out" "Custom units"
+}
+
+test_unit_in_dot_helmsdeep_of_the_current_directory_is_listed()
+{
+	make_unit .helmsdeep/units project/site "from project"
+	assert_contains "$($HH list_units)" "project/site"
+}
+
+test_unit_in_dot_helmsdeep_of_the_current_directory_can_be_run()
+{
+	make_unit .helmsdeep/units project/site "from project"
+	assert_contains "$($HH u project/site hello)" "from project"
+}
+
+test_unit_in_the_home_extension_directory_can_be_run()
+{
+	make_unit $HOME/.lxe/extensions/helmsdeep/units my/tool "from home"
+	assert_contains "$($HH u my/tool hello)" "from home"
+}
+
+test_project_unit_wins_over_home_unit_of_the_same_name()
+{
+	make_unit $HOME/.lxe/extensions/helmsdeep/units my/tool "from home"
+	make_unit .helmsdeep/units my/tool "from project"
+	assert_contains "$($HH u my/tool hello)" "from project"
+}
+
+test_extension_unit_wins_over_built_in_unit_of_the_same_name()
+{
+	make_unit .helmsdeep/units ingress/traefik "from project"
+	assert_contains "$($HH u ingress/traefik hello)" "from project"
+}
+
+test_unit_directory_is_absolute_so_templates_are_found_after_cd()
+{
+	make_unit .helmsdeep/units project/site "from project"
+	assert_contains "$($HH u project/site where)" "$(readlink -f .)/.helmsdeep/units/project/site"
+}
+
+test_extension_roots_are_a_colon_separated_list()
+{
+	make_unit one/units a/first "from one"
+	make_unit two/units a/second "from two"
+	export HELMSDEEP_EXTENSION_DIR_ROOT="one:missing:two"
+	assert_contains "$($HH u a/first hello)" "from one"
+	assert_contains "$($HH u a/second hello)" "from two"
+}
+
+test_later_extension_root_wins_over_an_earlier_one()
+{
+	make_unit one/units a/same "from one"
+	make_unit two/units a/same "from two"
+	export HELMSDEEP_EXTENSION_DIR_ROOT="one:two"
+	assert_contains "$($HH u a/same hello)" "from two"
+}
+
+test_unit_extension_dir_variable_adds_a_units_directory()
+{
+	make_unit elsewhere b/extra "from elsewhere"
+	export HELMSDEEP_UNIT_EXTENSION_DIR=elsewhere
+	assert_contains "$($HH list_units)" "b/extra"
+	assert_contains "$($HH u b/extra hello)" "from elsewhere"
+}
+
+test_customizers_of_every_extension_root_are_loaded()
+{
+	make_customizer $HOME/.lxe/extensions/helmsdeep home_made
+	make_customizer .helmsdeep project_made
+	out=$($HH kust)
+	assert_contains "$out" "kust_home_made - Customizer home_made"
+	assert_contains "$out" "kust_project_made - Customizer project_made"
+	assert_contains "$out" "kust_ds_allow_control_plane"
+}
+
+test_unknown_unit_fails_and_lists_the_available_ones()
+{
+	make_unit .helmsdeep/units project/site "from project"
+	out=$($HH u no/such hello) && exit 1
+	assert_contains "$out" 'Unit "no/such" does not exists'
+	assert_contains "$out" "project/site"
+}
+
+################################## runner ######################################
+
+TESTS="$@"
+if [ -z "$TESTS" ]
+then
+	TESTS=$(typeset -F | grep -Po '(?<=-f )test_.*$')
+fi
+
+FAILED=0
+for t in $TESTS
+do
+	dir=$(mktemp -d)
+	if out=$(cd $dir && export HOME=$dir/home && mkdir $HOME && mkdir work && cd work && unset HELMSDEEP_EXTENSION_DIR_ROOT HELMSDEEP_UNIT_EXTENSION_DIR && $t 2>&1)
+	then
+		echo "ok    $t"
+	else
+		echo "FAIL  $t"
+		echo "$out" | sed 's/^/      /'
+		FAILED=$(expr $FAILED + 1)
+	fi
+	rm -rf $dir
+done
+
+if [ $FAILED != 0 ]
+then
+	echo "$FAILED test(s) failed"
+	exit 1
+fi
+echo "All tests passed"

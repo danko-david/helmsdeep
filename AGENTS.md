@@ -21,10 +21,11 @@ Requirements at runtime: Bash, GNU grep (`-P`), `envsubst` (gettext), `kubectl`.
 | `lib.hd` | Functions units use to render and apply: `hd_env_apply_config`, `hd_apply_config`, `hd_deploy_chart`, `hd_manage_vars`, `kns`. |
 | `kust.hd` | Global customizers (`kust_*`) and their help mechanism. |
 | `units/<group>/<name>/u.hd` | A unit: its public functions are its commands. YAML templates sit next to it. |
+| `tests/offline` | Offline tests of the tool itself, run by `./hammerhand run_tests`. One `test_*` function per behaviour, each in its own temporary directory and `HOME`. |
 | `cicd` | CI helper: creates a kind cluster, deploys the sample units, curls them. Sources `hammerhand` at its end. |
-| `.gitlab-ci.yml` | Runs `bash ./cicd cicd_test` on `master`, nothing else. |
+| `.gitlab-ci.yml` | Runs `./hammerhand run_tests` on every push and `bash ./cicd cicd_test` on `master`. No logic of its own. |
 | `CHANGELOG.md` | One line per user-visible change, under the topmost version. |
-| `TODO.md` | Open work that is known but not done. Add to it instead of leaving `TODO` comments. |
+| `backlog/` | Open work as [Backlog.md](https://github.com/MrLesk/Backlog.md) tickets, handled with the `backlog` command (`backlog task list --plain`). Known but undone work becomes a ticket, not a `TODO` comment; the change that resolves it closes the ticket. |
 | `*.tmp`, `data`, `userdata`, `.env` | Ignored, private. Do not read, quote or commit them. |
 
 Groups in use: `apps`, `dev`, `ingress`, `service`, `storage`, `tools`.
@@ -33,9 +34,13 @@ Groups in use: `apps`, `dev`, `ingress`, `service`, `storage`, `tools`.
 
 `hammerhand u <group>/<name> <function> [args]`
 
-1. `u` resolves the unit directory. A unit of the same path under
-   `$HELMSDEEP_UNIT_EXTENSION_DIR` (default `~/.lxe/extensions/helmsdeep/units`) **wins over**
-   the built-in one. `HD_UNIT_DIR` is set to the directory that was chosen.
+1. `u` resolves the unit directory. Extension directories are listed in
+   `$HELMSDEEP_EXTENSION_DIR_ROOT`, colon separated (default
+   `~/.lxe/extensions/helmsdeep/:./.helmsdeep`, the second one relative to the caller's current
+   directory). A unit of the same path in `<extension dir>/units` **wins over** the built-in
+   one, and a later extension directory wins over an earlier one. `HD_UNIT_DIR` is set to the
+   absolute path of the directory that was chosen. Each extension directory may also have a
+   `kust.hd` with customizers; all of them are sourced, in list order.
 2. `u.hd` is sourced into the running shell, then the dispatcher runs the named function.
    With no function name it prints the unit's help.
 3. A deploy function normally calls `hd_env_apply_config <template.yml>`, which:
@@ -92,7 +97,8 @@ deploy()
 | `KUST` | Space-separated customizer names without the `kust_` prefix. Switches apply to the kustomize path. `hammerhand kust` lists them. |
 | `HD_STRICT` | Non-empty: `set -e`, and an unknown customizer is an error instead of a warning. |
 | `VERBOSE` | Non-empty: print each `hammerhand` / `hd` invocation. |
-| `HELMSDEEP_EXTENSION_DIR_ROOT` | Private extensions: `units/` and an optional `kust.hd`. Default `~/.lxe/extensions/helmsdeep/`. |
+| `HELMSDEEP_EXTENSION_DIR_ROOT` | Colon separated extension directories, each with `units/` and an optional `kust.hd`. Default `~/.lxe/extensions/helmsdeep/:./.helmsdeep`. Resolved by `hd_extension_dirs` in `lib.hd`; anything new that extensions may provide goes through it. |
+| `HELMSDEEP_UNIT_EXTENSION_DIR` | Optional extra unit directories, colon separated. No default. |
 | `HELMSDEEP_PREVENT_RH_CALL` | Non-empty: sourcing `hammerhand` only defines functions and does not dispatch. |
 | `DOMAIN_ROOT` | Convention used by the README and `cicd` for building hostnames; no unit reads it. |
 
@@ -113,7 +119,7 @@ documented in each command's help line: `hammerhand u <unit>`.
 - **Built-in customizers need `DEPLOYMENT_NAME`** in the environment; it names the object to patch.
 - **Without `HD_STRICT` failures do not stop a command.** A failed `k apply` in the middle of
   a function is followed by the next line.
-- The extension directory on the developer's machine holds private units. Listing it through
+- The extension directory in the developer's home holds private units. Listing it through
   `list_units` is fine; do not read or copy its contents into the repository.
 
 ## Checking work
@@ -121,6 +127,7 @@ documented in each command's help line: `hammerhand u <unit>`.
 Nothing here needs a cluster:
 
 ```bash
+./hammerhand run_tests             # offline tests, run them before reporting a change as done
 ./hammerhand help                  # top-level commands
 ./hammerhand list_units            # every unit that would be found
 ./hammerhand u <group>/<name>      # the unit's commands (exit code is 1 by design)
@@ -136,10 +143,11 @@ the CI container (`lxeu/devops-build-image`): it starts Docker, installs kind wi
 appends to `/etc/hosts`, and deletes the kind cluster on exit. **Do not run it on a developer
 machine**; `./cicd cicd_launch_tmp_container` opens that container with the code mounted at
 `/code`. It is a smoke test: it deploys the samples and checks that their URLs answer. It does
-not pass in the GitLab pipeline yet, because the Docker runner can not start kind (see `TODO.md`). Do not run any deploy, `dev/ops restore`, `dev/ops clean_pods` or `service/ipfs ipfs_gc`
+not pass in the GitLab pipeline yet, because the Docker runner can not start kind (ticket task-1). Do not run any deploy, `dev/ops restore`, `dev/ops clean_pods` or `service/ipfs ipfs_gc`
 command against a cluster unless asked to, and say which context it will hit first.
 
-There is no offline test suite and no `run_tests` command yet.
+The offline tests cover the tool (unit lookup, extension directories, customizer loading), not
+the units. A change in `hammerhand`, `lib.hd` or `kust.hd` gets a test in `tests/offline`.
 
 ## Conventions
 

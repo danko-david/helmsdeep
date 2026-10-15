@@ -1,9 +1,12 @@
 
-# load user's cusom kustomizers if present
-if [ -e ${HELMSDEEP_EXTENSION_DIR_ROOT}/kust.hd ]
-then
-  source ${HELMSDEEP_EXTENSION_DIR_ROOT}/kust.hd
-fi
+# load user's cusom kustomizers from every extension directory if present
+while read -r HD_EXTENSION_DIR
+do
+	if [ -e "${HD_EXTENSION_DIR}/kust.hd" ]
+	then
+		source "${HD_EXTENSION_DIR}/kust.hd"
+	fi
+done < <(hd_extension_dirs)
 
 _kust_try_ret_help()
 {

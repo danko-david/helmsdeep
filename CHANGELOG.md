@@ -5,6 +5,9 @@ history and are not tagged.
 
 0.6.0:
 	- `apps/supabase` rewritten: deploys the community helm chart (pinned to 0.8.0) as `$RELEASE`, generates its keys and passwords on the first deploy and keeps them in the cluster instead of using the chart's public demo values, sets the public URL, and adds ingress on the API gateway when `$HOST` is given. New commands: `print_keys`, `check`, `forward_api_port`, `forward_db_port`. The release is now named `supabase` (was `supabase-demo`) and needs `openssl` on the machine that deploys.
+	- Project specific units: `HELMSDEEP_EXTENSION_DIR_ROOT` is now a colon separated list of extension directories, by default `~/.lxe/extensions/helmsdeep/:./.helmsdeep`. A project can carry its own units in `.helmsdeep/units` and its own customizers in `.helmsdeep/kust.hd`, they are found when `hammerhand` is called from that directory. A later directory wins over an earlier one, all of them win over the built-in units.
+	- `HELMSDEEP_UNIT_EXTENSION_DIR` has no default anymore; when set it adds more unit directories (colon separated) to the ones above.
+	- New command `run_tests`: offline tests of the tool itself, no cluster needed.
 	- New unit `dev/mailpit`: SMTP mail collector.
 	- `dev/ops print_services` prints the in-cluster address of every service, `dev/ops clean_pods` deletes failed pods.
 	- Helm charts can be deployed with an envsubst rendered values file (`hd_deploy_chart`); extra arguments are passed on to helm and a failed install is reported as a failure.
@@ -13,7 +16,9 @@ history and are not tagged.
 	- Fix: `ingress/traefik` no longer exports the shell's `PATH` as a template default.
 	- Fix: help text of `apps/vprofile deploy`, the redirect example in the README.
 	- Removed the unused haproxy GatewayClass file from `ingress/serviceport`.
-	- README describes how to run the tests in a container; added `CHANGELOG.md`, `TODO.md`, `AGENTS.md`, `CLAUDE.md`.
+	- README describes how to run the tests in a container; added `CHANGELOG.md`, `AGENTS.md`, `CLAUDE.md`.
+	- The GitLab pipeline runs the offline tests on every push.
+	- Open work is tracked as Backlog.md tickets in `backlog/`.
 
 0.5.0:
 	- Customizers: `KUST="name ..."` patches a unit's output through kustomize before applying, `hammerhand kust` lists them, `HD_STRICT` makes an unknown one an error. Own customizers can be added in the extension directory's `kust.hd`.

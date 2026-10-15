@@ -76,9 +76,37 @@ HOST=test.${DOMAIN_ROOT} hd u apps/testwebapp deploy
 HOST=files.${DOMAIN_ROOT} NAME=files DIR_LISTING=true SERVE_PATH=/static_files hammerhand u tools/servedir deploy
 ```
 
+## Your own units and customizers
+
+`hammerhand` looks for extensions in the directories listed in `HELMSDEEP_EXTENSION_DIR_ROOT`,
+separated by colon. The default is `~/.lxe/extensions/helmsdeep/:./.helmsdeep`: your personal
+directory, then `.helmsdeep` in the directory you call `hammerhand` from. This way a project can
+keep its own deployment units in its repository.
+
+```
+myproject/
+  .helmsdeep/
+    units/site/web/u.hd       # hammerhand u site/web deploy
+    units/site/web/web.yml
+    kust.hd                   # customizers (kust_* functions) of the project
+```
+
+A unit has the same form as the built-in ones in `units/`. When the same unit path exists in more
+places, the later directory of the list wins, and any of them wins over the built-in unit.
+`hammerhand list_units` shows what is found and where, `hammerhand kust` lists the customizers.
+
+`HELMSDEEP_UNIT_EXTENSION_DIR` can add further unit directories (also colon separated) that are
+not inside an extension directory.
+
 ## Testing
 
-The test is the `cicd` script: it creates a [kind](https://kind.sigs.k8s.io/) cluster, deploys the
+`./hammerhand run_tests` runs the offline tests in `tests/offline`. They cover the tool itself (unit
+lookup, extension directories) and need no cluster.
+
+The deployments are tested by the `cicd` script, described below.
+
+
+It creates a [kind](https://kind.sigs.k8s.io/) cluster, deploys the
 sample units listed above and checks that their URLs answer. It is a smoke test of a successful
 deploy, not more.
 
@@ -97,5 +125,11 @@ cd /code
 The steps can be run one by one as well: `cicd_prepare`, `cicd_deploy_samples`,
 `cicd_test_deploy_samples`, `cicd_teardown`.
 
-The GitLab pipeline (`.gitlab-ci.yml`) calls the same `./cicd cicd_test`, but the Docker runner can
-not start a kind cluster inside the job container, so it does not pass there yet. See `TODO.md`.
+The GitLab pipeline (`.gitlab-ci.yml`) runs `./hammerhand run_tests` on every push, and the same
+`./cicd cicd_test` on `master`. The Docker runner can not start a kind cluster inside the job
+container, so the second job does not pass there yet (ticket task-1 in `backlog/`).
+
+## Open work
+
+Known open work is tracked as [Backlog.md](https://github.com/MrLesk/Backlog.md) tickets in
+`backlog/`: `backlog task list --plain`, or `backlog board` for the board.

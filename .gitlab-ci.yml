@@ -1,6 +1,12 @@
 stages:
   - test
 
+run_offline_tests:
+  stage: test
+  image: lxeu/devops-build-image:latest
+  script:
+    - bash ./hammerhand run_tests
+
 run_cicd_test:
   stage: test
   image: lxeu/devops-build-image:latest
