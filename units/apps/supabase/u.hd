@@ -23,10 +23,12 @@ hd_var_defaults()
 	SUPABASE_SITE_URL=${SUPABASE_SITE_URL:-$SUPABASE_PUBLIC_URL}
 	SUPABASE_REDIRECT_URLS=${SUPABASE_REDIRECT_URLS:-*}
 	SUPABASE_ANONYMOUS_USERS=${SUPABASE_ANONYMOUS_USERS:-false}
+	# a signed in user may link further logins (another provider, or email to an anonymous user)
+	SUPABASE_MANUAL_LINKING=${SUPABASE_MANUAL_LINKING:-false}
 	SUPABASE_GITLAB_URL=${SUPABASE_GITLAB_URL:-https://gitlab.com}
 }
 
-SUPABASE_OAUTH_PROVIDERS="google facebook gitlab"
+SUPABASE_OAUTH_PROVIDERS="google facebook github gitlab"
 
 supabase_b64url()
 {
@@ -117,7 +119,7 @@ supabase_load_oauth()
 
 set_oauth()
 {
-	_rh_try_ret_help 'Enable login with provider $1 (google, facebook, gitlab) using OAuth client id $2, the client secret is read from stdin; redeploy to apply'
+	_rh_try_ret_help 'Enable login with provider $1 (google, facebook, github, gitlab) using OAuth client id $2, the client secret is read from stdin; redeploy to apply'
 	hd_manage_vars
 	local p=$1
 	local P=${p^^}
@@ -175,6 +177,7 @@ print_auth()
 	echo "Site URL:          ${SUPABASE_SITE_URL}"
 	echo "Redirect URLs:     ${SUPABASE_REDIRECT_URLS}"
 	echo "Anonymous users:   ${SUPABASE_ANONYMOUS_USERS}"
+	echo "Manual linking:    ${SUPABASE_MANUAL_LINKING}"
 	echo "Callback URL:      ${SUPABASE_OAUTH_CALLBACK_URL}"
 	for p in $SUPABASE_OAUTH_PROVIDERS
 	do
@@ -197,6 +200,24 @@ check()
 		return 1
 	fi
 	echo "Dashboard is up: ${SUPABASE_PUBLIC_URL}"
+}
+
+migrate()
+{
+	_rh_try_ret_help 'Apply the *.sql files of directory $1, in name order and in one transaction, to the database of $RELEASE, then reload the API schema'
+	hd_manage_vars
+	local dir=$1
+	if [ -z "$dir" ] || ! ls "$dir"/*.sql > /dev/null 2>&1
+	then
+		echo "Usage: migrate <directory with *.sql files>"
+		return 1
+	fi
+	(echo 'set client_min_messages = warning;'; cat "$dir"/*.sql) | k exec -i -n "$NAMESPACE" "${RELEASE}-supabase-db-0" -c supabase-db -- \
+		psql -U postgres -d postgres -v ON_ERROR_STOP=1 --single-transaction -q -f - || return 1
+	# the REST API serves new tables and functions after reloading its schema cache
+	k exec -i -n "$NAMESPACE" "${RELEASE}-supabase-db-0" -c supabase-db -- \
+		psql -U postgres -d postgres -q -c "notify pgrst, 'reload schema'" || return 1
+	echo "Applied: $(cd "$dir" && ls *.sql | tr '\n' ' ')"
 }
 
 forward_api_port()
