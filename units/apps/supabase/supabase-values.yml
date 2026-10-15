@@ -74,6 +74,8 @@ environment:
       value: "${SUPABASE_ANONYMOUS_USERS}"
     - name: GOTRUE_SECURITY_MANUAL_LINKING_ENABLED
       value: "${SUPABASE_MANUAL_LINKING}"
+    - name: GOTRUE_RATE_LIMIT_HEADER
+      value: "${SUPABASE_RATE_LIMIT_HEADER}"
     - name: GOTRUE_SMTP_ADMIN_EMAIL
       value: "SMTP_ADMIN_MAIL"
     - name: GOTRUE_SMTP_HOST

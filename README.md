@@ -74,6 +74,8 @@ HOST=supabase.${DOMAIN_ROOT} hammerhand u apps/supabase print_keys
 HOST=supabase.${DOMAIN_ROOT} SUPABASE_ANONYMOUS_USERS=true SUPABASE_MANUAL_LINKING=true SUPABASE_SITE_URL=https://www.example.com hammerhand u apps/supabase deploy
 echo "$CLIENT_SECRET" | HOST=supabase.${DOMAIN_ROOT} hammerhand u apps/supabase set_oauth google "$CLIENT_ID"
 HOST=supabase.${DOMAIN_ROOT} hammerhand u apps/supabase print_auth
+# auth limits requests per client address taken from X-Forwarded-For (SUPABASE_RATE_LIMIT_HEADER):
+# the proxy in front must overwrite that header when the client sends one, traefik does by default
 # applies the *.sql files of a directory in one transaction (tables, access rules, functions)
 hammerhand u apps/supabase migrate ./sql
 

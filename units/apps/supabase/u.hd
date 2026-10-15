@@ -25,6 +25,10 @@ hd_var_defaults()
 	SUPABASE_ANONYMOUS_USERS=${SUPABASE_ANONYMOUS_USERS:-false}
 	# a signed in user may link further logins (another provider, or email to an anonymous user)
 	SUPABASE_MANUAL_LINKING=${SUPABASE_MANUAL_LINKING:-false}
+	# the header auth reads the client address from for its per-address rate limits; without one
+	# it does not limit by address at all. Its first address is used, so the proxy in front must
+	# overwrite a value sent by the client (traefik does unless it trusts the sender)
+	SUPABASE_RATE_LIMIT_HEADER=${SUPABASE_RATE_LIMIT_HEADER:-X-Forwarded-For}
 	SUPABASE_GITLAB_URL=${SUPABASE_GITLAB_URL:-https://gitlab.com}
 }
 
@@ -178,6 +182,7 @@ print_auth()
 	echo "Redirect URLs:     ${SUPABASE_REDIRECT_URLS}"
 	echo "Anonymous users:   ${SUPABASE_ANONYMOUS_USERS}"
 	echo "Manual linking:    ${SUPABASE_MANUAL_LINKING}"
+	echo "Rate limit header: ${SUPABASE_RATE_LIMIT_HEADER}"
 	echo "Callback URL:      ${SUPABASE_OAUTH_CALLBACK_URL}"
 	for p in $SUPABASE_OAUTH_PROVIDERS
 	do
