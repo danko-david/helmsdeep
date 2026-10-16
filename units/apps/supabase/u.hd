@@ -153,7 +153,9 @@ deploy()
 	kns $NAMESPACE
 	supabase_load_keys || return 1
 	supabase_load_oauth || return 1
-	hd_deploy_chart $RELEASE supabase supabase-values.yml --repo $SUPABASE_CHART_REPO --version $SUPABASE_CHART_VERSION || return 1
+	# helm takes a chart name that is also a directory of the current one as a local chart, and a
+	# project using supabase often has a supabase/ directory: run it from the unit's directory
+	(cd "$HD_UNIT_DIR" && hd_deploy_chart $RELEASE supabase supabase-values.yml --repo $SUPABASE_CHART_REPO --version $SUPABASE_CHART_VERSION) || return 1
 	SERVICE=${RELEASE}-supabase-kong PORT=8000 hammerhand u ingress/traefik ing_srv_short
 }
 
