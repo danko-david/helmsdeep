@@ -7,6 +7,9 @@ hd_var_defaults()
 	SUPABASE_CHART_VERSION=${SUPABASE_CHART_VERSION:-0.8.0}
 	STORAGE_SIZE=${STORAGE_SIZE:-5Gi}
 	DASHBOARD_USERNAME=${DASHBOARD_USERNAME:-supabase}
+	# false leaves out the dashboard (Studio); the gateway still asks for its login at / (the
+	# chart needs the dashboard secret), behind it there is nothing then
+	SUPABASE_STUDIO=${SUPABASE_STUDIO:-true}
 
 	# the address users reach the API gateway (kong) on, without $HOST it is the forward_api_port one
 	if [ -z "$SUPABASE_PUBLIC_URL" ]
@@ -148,15 +151,19 @@ set_oauth()
 
 deploy()
 {
-	_rh_try_ret_help 'Deploy supabase from the community helm chart as $RELEASE (default: supabase), with $HOST ingress if specified'
+	_rh_try_ret_help 'Deploy supabase from the community helm chart as $RELEASE (default: supabase), without ingress (point one at the ${RELEASE}-supabase-kong service, port 8000)'
 	hd_manage_vars
 	kns $NAMESPACE
 	supabase_load_keys || return 1
 	supabase_load_oauth || return 1
+	local studio=()
+	if [ "$SUPABASE_STUDIO" = false ]
+	then
+		studio=(--set deployment.studio.enabled=false)
+	fi
 	# helm takes a chart name that is also a directory of the current one as a local chart, and a
 	# project using supabase often has a supabase/ directory: run it from the unit's directory
-	(cd "$HD_UNIT_DIR" && hd_deploy_chart $RELEASE supabase supabase-values.yml --repo $SUPABASE_CHART_REPO --version $SUPABASE_CHART_VERSION) || return 1
-	SERVICE=${RELEASE}-supabase-kong PORT=8000 hammerhand u ingress/traefik ing_srv_short
+	(cd "$HD_UNIT_DIR" && hd_deploy_chart $RELEASE supabase supabase-values.yml --repo $SUPABASE_CHART_REPO --version $SUPABASE_CHART_VERSION "${studio[@]}") || return 1
 }
 
 print_keys()
@@ -195,11 +202,22 @@ print_auth()
 
 check()
 {
-	_rh_try_ret_help 'Wait for $RELEASE to start, then check that the dashboard answers on $SUPABASE_PUBLIC_URL (default: http://$HOST)'
+	_rh_try_ret_help 'Wait for $RELEASE to start, then check that the dashboard (the REST API without Studio) answers on $SUPABASE_PUBLIC_URL (default: http://$HOST)'
 	hd_manage_vars
 	supabase_load_keys || return 1
 	k rollout status statefulset/${RELEASE}-supabase-db -n ${NAMESPACE} --timeout=600s || return 1
 	k rollout status deployment/${RELEASE}-supabase-kong -n ${NAMESPACE} --timeout=600s || return 1
+	if [ "$SUPABASE_STUDIO" = false ]
+	then
+		k rollout status deployment/${RELEASE}-supabase-rest -n ${NAMESPACE} --timeout=600s || return 1
+		if ! curl -s --fail -o /dev/null -H "apikey: ${SUPABASE_ANON_KEY}" "${SUPABASE_PUBLIC_URL}/rest/v1/"
+		then
+			echo "API failed: ${SUPABASE_PUBLIC_URL}/rest/v1/"
+			return 1
+		fi
+		echo "API is up: ${SUPABASE_PUBLIC_URL}"
+		return 0
+	fi
 	k rollout status deployment/${RELEASE}-supabase-studio -n ${NAMESPACE} --timeout=600s || return 1
 	if ! curl -sL --fail -o /dev/null -u "${DASHBOARD_USERNAME}:${SUPABASE_DASHBOARD_PASSWORD}" "${SUPABASE_PUBLIC_URL}"
 	then

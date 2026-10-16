@@ -63,9 +63,10 @@ INGRESS_NAME=szabilinux INGRESS_HOST=szabilinux.${DOMAIN_ROOT} IPFS_CID=bafybeig
 # Open up IPFS endpoint, you can directly access http://ipfs.${DOMAIN_ROOT}/ipfs/$CID
 INGRESS_NAME=ipfs-direct-gateway INGRESS_HOST=ipfs.${DOMAIN_ROOT} SERVICE=ipfs-service PORT=8080 hammerhand u ingress/traefik ing_srv_host
 
-# deploys a supabase stack (community helm chart) with ingress on its API gateway, the dashboard is served there too
-# keys and passwords are generated on the first deploy and kept in the cluster
+# deploys a supabase stack (community helm chart), then an ingress on its API gateway, the dashboard is served there too
+# keys and passwords are generated on the first deploy and kept in the cluster; SUPABASE_STUDIO=false leaves out the dashboard
 HOST=supabase.${DOMAIN_ROOT} hammerhand u apps/supabase deploy
+HOST=supabase.${DOMAIN_ROOT} SERVICE=supabase-supabase-kong PORT=8000 hammerhand u ingress/traefik ing_srv_short
 # prints the dashboard login and the API keys
 HOST=supabase.${DOMAIN_ROOT} hammerhand u apps/supabase print_keys
 # login: anonymous sign-in, linking more logins to an account, where a login returns to, and login
