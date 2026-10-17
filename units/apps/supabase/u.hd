@@ -33,6 +33,15 @@ hd_var_defaults()
 	# overwrite a value sent by the client (traefik does unless it trusts the sender)
 	SUPABASE_RATE_LIMIT_HEADER=${SUPABASE_RATE_LIMIT_HEADER:-X-Forwarded-For}
 	SUPABASE_GITLAB_URL=${SUPABASE_GITLAB_URL:-https://gitlab.com}
+	# a database function auth calls for every access token it issues, to add claims, as
+	# pg-functions://postgres/public/custom_access_token_hook; empty: none
+	SUPABASE_ACCESS_TOKEN_HOOK=${SUPABASE_ACCESS_TOKEN_HOOK:-}
+	if [ -z "$SUPABASE_ACCESS_TOKEN_HOOK" ]
+	then
+		SUPABASE_ACCESS_TOKEN_HOOK_ENABLED=false
+	else
+		SUPABASE_ACCESS_TOKEN_HOOK_ENABLED=true
+	fi
 
 	# the mail server auth sends confirmations, password resets and magic links through; without
 	# one, an email sign-up is confirmed at once and no mail can be sent. The password is kept in

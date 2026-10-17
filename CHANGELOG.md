@@ -9,6 +9,7 @@ history and are not tagged.
 	- `apps/supabase`: auth limits sign-ins, sign-ups and token requests per client address. It did not before: without `GOTRUE_RATE_LIMIT_HEADER` its per-address limits are not applied. The header is `SUPABASE_RATE_LIMIT_HEADER`, default `X-Forwarded-For`; the proxy in front has to overwrite a value sent by the client, or a client can choose its own address.
 	- Fix: `apps/supabase deploy` failed with "Chart.yaml file is missing" when called from a directory that has a `supabase/` subdirectory (as projects using the Supabase CLI do): helm took it for a local chart.
 	- `apps/supabase` mail: `SUPABASE_SMTP_HOST`, `_PORT`, `_USER`, `_ADMIN_EMAIL`, `_SENDER_NAME` set the mail server of auth, `set_smtp_password` keeps its password in the cluster. With a mail server, an email sign-up is confirmed by mail (`SUPABASE_MAILER_AUTOCONFIRM`, before: always confirmed at once); without one nothing changes.
+	- `apps/supabase`: `SUPABASE_ACCESS_TOKEN_HOOK` names a database function auth calls for every access token it issues (custom access token hook), to add claims such as groups.
 	- `service/ipfs add_dir <dir>`: adds a directory to an IPFS node of the cluster and prints its CID, to be served with `serve_page`.
 	- `apps/supabase`: `SUPABASE_STUDIO=false` deploys without the dashboard (Studio); `check` then checks the REST API instead of the dashboard.
 	- `apps/supabase migrate <dir>` applies the SQL files of a directory to the database in one transaction and reloads the REST API schema.
