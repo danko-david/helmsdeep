@@ -61,12 +61,18 @@ INGRESS_NAME=maven INGRESS_HOST=maven.${DOMAIN_ROOT} IPFS_CID=bafybeibamkzqsjwbv
 INGRESS_NAME=szabilinux INGRESS_HOST=szabilinux.${DOMAIN_ROOT} IPFS_CID=bafybeig2i4gtt6azojl32noco3ov6e6o7qaxasu2q32qlzssvcgdw3kdbi hammerhand u service/ipfs serve_page
 
 # Open up IPFS endpoint, you can directly access http://ipfs.${DOMAIN_ROOT}/ipfs/$CID
+# put a built static site on IPFS and serve it under a host
+CID=$(hammerhand u service/ipfs add_dir ./dist)
+INGRESS_NAME=mysite INGRESS_HOST=mysite.${DOMAIN_ROOT} IPFS_CID=$CID hammerhand u service/ipfs serve_page
 INGRESS_NAME=ipfs-direct-gateway INGRESS_HOST=ipfs.${DOMAIN_ROOT} SERVICE=ipfs-service PORT=8080 hammerhand u ingress/traefik ing_srv_host
 
 # deploys a supabase stack (community helm chart), then an ingress on its API gateway, the dashboard is served there too
 # keys and passwords are generated on the first deploy and kept in the cluster; SUPABASE_STUDIO=false leaves out the dashboard
 HOST=supabase.${DOMAIN_ROOT} hammerhand u apps/supabase deploy
 HOST=supabase.${DOMAIN_ROOT} SERVICE=supabase-supabase-kong PORT=8000 hammerhand u ingress/traefik ing_srv_short
+# the mails of auth (confirmations, password resets) through a mail server, here the dev/mailpit collector
+hammerhand u dev/mailpit deploy
+HOST=supabase.${DOMAIN_ROOT} SUPABASE_SMTP_HOST=mailpit-service SUPABASE_SMTP_PORT=1025 hammerhand u apps/supabase deploy
 # prints the dashboard login and the API keys
 HOST=supabase.${DOMAIN_ROOT} hammerhand u apps/supabase print_keys
 # login: anonymous sign-in, linking more logins to an account, where a login returns to, and login

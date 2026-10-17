@@ -16,6 +16,9 @@ secret:
     dbEncKey: "${SUPABASE_REALTIME_ENC_KEY}"
   meta:
     cryptoKey: "${SUPABASE_META_CRYPTO_KEY}"
+  smtp:
+    username: "${SUPABASE_SMTP_USER}"
+    password: "${SUPABASE_SMTP_PASSWORD}"
   s3:
     keyId: "${SUPABASE_S3_KEY_ID}"
     accessKey: "${SUPABASE_S3_ACCESS_KEY}"
@@ -69,7 +72,7 @@ environment:
     - name: GOTRUE_EXTERNAL_EMAIL_ENABLED
       value: "true"
     - name: GOTRUE_MAILER_AUTOCONFIRM
-      value: "true"
+      value: "${SUPABASE_MAILER_AUTOCONFIRM}"
     - name: GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED
       value: "${SUPABASE_ANONYMOUS_USERS}"
     - name: GOTRUE_SECURITY_MANUAL_LINKING_ENABLED
@@ -77,17 +80,17 @@ environment:
     - name: GOTRUE_RATE_LIMIT_HEADER
       value: "${SUPABASE_RATE_LIMIT_HEADER}"
     - name: GOTRUE_SMTP_ADMIN_EMAIL
-      value: "SMTP_ADMIN_MAIL"
+      value: "${SUPABASE_SMTP_ADMIN_EMAIL}"
     - name: GOTRUE_SMTP_HOST
-      value: "SMTP_HOST"
+      value: "${SUPABASE_SMTP_HOST}"
     - name: GOTRUE_SMTP_PORT
-      value: "123"
+      value: "${SUPABASE_SMTP_PORT}"
     - name: GOTRUE_EXTERNAL_PHONE_ENABLED
       value: "false"
     - name: GOTRUE_SMS_AUTOCONFIRM
       value: "false"
     - name: GOTRUE_SMTP_SENDER_NAME
-      value: "SMTP_SENDER_NAME"
+      value: "${SUPABASE_SMTP_SENDER_NAME}"
     - name: GOTRUE_MAILER_URLPATHS_INVITE
       value: "/auth/v1/verify"
     - name: GOTRUE_MAILER_URLPATHS_CONFIRMATION

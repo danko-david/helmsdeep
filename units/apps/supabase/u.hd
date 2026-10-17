@@ -33,6 +33,21 @@ hd_var_defaults()
 	# overwrite a value sent by the client (traefik does unless it trusts the sender)
 	SUPABASE_RATE_LIMIT_HEADER=${SUPABASE_RATE_LIMIT_HEADER:-X-Forwarded-For}
 	SUPABASE_GITLAB_URL=${SUPABASE_GITLAB_URL:-https://gitlab.com}
+
+	# the mail server auth sends confirmations, password resets and magic links through; without
+	# one, an email sign-up is confirmed at once and no mail can be sent. The password is kept in
+	# the cluster with set_smtp_password, a server without login (dev/mailpit) needs none.
+	SUPABASE_SMTP_HOST=${SUPABASE_SMTP_HOST:-}
+	SUPABASE_SMTP_PORT=${SUPABASE_SMTP_PORT:-587}
+	SUPABASE_SMTP_USER=${SUPABASE_SMTP_USER:-}
+	SUPABASE_SMTP_ADMIN_EMAIL=${SUPABASE_SMTP_ADMIN_EMAIL:-noreply@localhost}
+	SUPABASE_SMTP_SENDER_NAME=${SUPABASE_SMTP_SENDER_NAME:-Supabase}
+	if [ -z "$SUPABASE_SMTP_HOST" ]
+	then
+		SUPABASE_MAILER_AUTOCONFIRM=${SUPABASE_MAILER_AUTOCONFIRM:-true}
+	else
+		SUPABASE_MAILER_AUTOCONFIRM=${SUPABASE_MAILER_AUTOCONFIRM:-false}
+	fi
 }
 
 SUPABASE_OAUTH_PROVIDERS="google facebook github gitlab"
@@ -124,6 +139,36 @@ supabase_load_oauth()
 	export SUPABASE_OAUTH_CALLBACK_URL="${SUPABASE_PUBLIC_URL}/auth/v1/callback"
 }
 
+supabase_load_smtp()
+{
+	# the password of the mail server, if set_smtp_password stored one
+	local secret="${RELEASE}-hd-smtp"
+	SUPABASE_SMTP_PASSWORD=
+	if k get secret "$secret" -n "$NAMESPACE" > /dev/null 2>&1
+	then
+		SUPABASE_SMTP_PASSWORD=$(k get secret "$secret" -n "$NAMESPACE" -o go-template='{{.data.password | base64decode}}') || return 1
+	fi
+	export SUPABASE_SMTP_PASSWORD
+}
+
+set_smtp_password()
+{
+	_rh_try_ret_help 'Store the password of $SUPABASE_SMTP_USER at the mail server $SUPABASE_SMTP_HOST, read from stdin; redeploy to apply'
+	hd_manage_vars
+	local password
+	read -r password
+	if [ -z "$password" ]
+	then
+		echo "[ERROR] No password on stdin"
+		return 1
+	fi
+	kns $NAMESPACE
+	local secret="${RELEASE}-hd-smtp"
+	k delete secret "$secret" -n "$NAMESPACE" --ignore-not-found > /dev/null || return 1
+	k create secret generic "$secret" -n "$NAMESPACE" --from-literal=password="$password" > /dev/null || return 1
+	echo "The mail password is stored, redeploy to apply."
+}
+
 set_oauth()
 {
 	_rh_try_ret_help 'Enable login with provider $1 (google, facebook, github, gitlab) using OAuth client id $2, the client secret is read from stdin; redeploy to apply'
@@ -156,6 +201,7 @@ deploy()
 	kns $NAMESPACE
 	supabase_load_keys || return 1
 	supabase_load_oauth || return 1
+	supabase_load_smtp || return 1
 	local studio=()
 	if [ "$SUPABASE_STUDIO" = false ]
 	then
