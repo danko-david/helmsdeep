@@ -143,6 +143,25 @@ deploy_service()
 	hd_env_apply_config ipfs.yml
 }
 
+add_dir()
+{
+	_rh_try_ret_help 'Add the directory $1 to an IPFS node of the cluster (CID version 1, pinned there) and print its CID; serve it with serve_page, then pin copies it to the other nodes'
+	hd_manage_vars
+	if [ ! -d "$1" ]
+	then
+		echo "[ERROR] No directory $1"
+		return 1
+	fi
+	local pod
+	pod=$(k get pods -n ${NAMESPACE} -l app=ipfs -o jsonpath='{.items[0].metadata.name}') || return 1
+	if [ -z "$pod" ]
+	then
+		echo "[ERROR] No IPFS pod (label app=ipfs) in namespace ${NAMESPACE}"
+		return 1
+	fi
+	tar -C "$1" -c . | k exec -i -n ${NAMESPACE} "$pod" -- sh -c 'd=$(mktemp -d) && tar -x -C "$d" && ipfs add -r -Q --cid-version 1 "$d"; r=$?; rm -rf "$d"; exit $r'
+}
+
 serve_page()
 {
 	_rh_try_ret_help 'Serve an IPFS node as site eg: INGRESS_NAME=maven INGRESS_HOST=maven.k8s.intra.net IPFS_CID=bafybeibamkzqsjwbvkj5igauuvliffqebdgn2ydiyqt3idpd3vh7hd55nu'

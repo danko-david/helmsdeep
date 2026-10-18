@@ -16,6 +16,9 @@ secret:
     dbEncKey: "${SUPABASE_REALTIME_ENC_KEY}"
   meta:
     cryptoKey: "${SUPABASE_META_CRYPTO_KEY}"
+  smtp:
+    username: "${SUPABASE_SMTP_USER}"
+    password: "${SUPABASE_SMTP_PASSWORD}"
   s3:
     keyId: "${SUPABASE_S3_KEY_ID}"
     accessKey: "${SUPABASE_S3_ACCESS_KEY}"
@@ -53,9 +56,9 @@ environment:
     - name: GOTRUE_API_PORT
       value: "9999"
     - name: GOTRUE_SITE_URL
-      value: "${SUPABASE_PUBLIC_URL}"
+      value: "${SUPABASE_SITE_URL}"
     - name: GOTRUE_URI_ALLOW_LIST
-      value: "*"
+      value: "${SUPABASE_REDIRECT_URLS}"
     - name: GOTRUE_DISABLE_SIGNUP
       value: "false"
     - name: GOTRUE_JWT_DEFAULT_GROUP_NAME
@@ -69,21 +72,29 @@ environment:
     - name: GOTRUE_EXTERNAL_EMAIL_ENABLED
       value: "true"
     - name: GOTRUE_MAILER_AUTOCONFIRM
-      value: "true"
+      value: "${SUPABASE_MAILER_AUTOCONFIRM}"
     - name: GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED
-      value: "false"
+      value: "${SUPABASE_ANONYMOUS_USERS}"
+    - name: GOTRUE_SECURITY_MANUAL_LINKING_ENABLED
+      value: "${SUPABASE_MANUAL_LINKING}"
+    - name: GOTRUE_RATE_LIMIT_HEADER
+      value: "${SUPABASE_RATE_LIMIT_HEADER}"
+    - name: GOTRUE_HOOK_CUSTOM_ACCESS_TOKEN_ENABLED
+      value: "${SUPABASE_ACCESS_TOKEN_HOOK_ENABLED}"
+    - name: GOTRUE_HOOK_CUSTOM_ACCESS_TOKEN_URI
+      value: "${SUPABASE_ACCESS_TOKEN_HOOK}"
     - name: GOTRUE_SMTP_ADMIN_EMAIL
-      value: "SMTP_ADMIN_MAIL"
+      value: "${SUPABASE_SMTP_ADMIN_EMAIL}"
     - name: GOTRUE_SMTP_HOST
-      value: "SMTP_HOST"
+      value: "${SUPABASE_SMTP_HOST}"
     - name: GOTRUE_SMTP_PORT
-      value: "123"
+      value: "${SUPABASE_SMTP_PORT}"
     - name: GOTRUE_EXTERNAL_PHONE_ENABLED
       value: "false"
     - name: GOTRUE_SMS_AUTOCONFIRM
       value: "false"
     - name: GOTRUE_SMTP_SENDER_NAME
-      value: "SMTP_SENDER_NAME"
+      value: "${SUPABASE_SMTP_SENDER_NAME}"
     - name: GOTRUE_MAILER_URLPATHS_INVITE
       value: "/auth/v1/verify"
     - name: GOTRUE_MAILER_URLPATHS_CONFIRMATION
@@ -92,6 +103,41 @@ environment:
       value: "/auth/v1/verify"
     - name: GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE
       value: "/auth/v1/verify"
+    # login providers, a provider is enabled by storing its client with set_oauth (see u.hd)
+    - name: GOTRUE_EXTERNAL_GOOGLE_ENABLED
+      value: "${SUPABASE_OAUTH_GOOGLE_ENABLED}"
+    - name: GOTRUE_EXTERNAL_GOOGLE_CLIENT_ID
+      value: "${SUPABASE_OAUTH_GOOGLE_CLIENT_ID}"
+    - name: GOTRUE_EXTERNAL_GOOGLE_SECRET
+      value: "${SUPABASE_OAUTH_GOOGLE_SECRET}"
+    - name: GOTRUE_EXTERNAL_GOOGLE_REDIRECT_URI
+      value: "${SUPABASE_OAUTH_CALLBACK_URL}"
+    - name: GOTRUE_EXTERNAL_FACEBOOK_ENABLED
+      value: "${SUPABASE_OAUTH_FACEBOOK_ENABLED}"
+    - name: GOTRUE_EXTERNAL_FACEBOOK_CLIENT_ID
+      value: "${SUPABASE_OAUTH_FACEBOOK_CLIENT_ID}"
+    - name: GOTRUE_EXTERNAL_FACEBOOK_SECRET
+      value: "${SUPABASE_OAUTH_FACEBOOK_SECRET}"
+    - name: GOTRUE_EXTERNAL_FACEBOOK_REDIRECT_URI
+      value: "${SUPABASE_OAUTH_CALLBACK_URL}"
+    - name: GOTRUE_EXTERNAL_GITHUB_ENABLED
+      value: "${SUPABASE_OAUTH_GITHUB_ENABLED}"
+    - name: GOTRUE_EXTERNAL_GITHUB_CLIENT_ID
+      value: "${SUPABASE_OAUTH_GITHUB_CLIENT_ID}"
+    - name: GOTRUE_EXTERNAL_GITHUB_SECRET
+      value: "${SUPABASE_OAUTH_GITHUB_SECRET}"
+    - name: GOTRUE_EXTERNAL_GITHUB_REDIRECT_URI
+      value: "${SUPABASE_OAUTH_CALLBACK_URL}"
+    - name: GOTRUE_EXTERNAL_GITLAB_ENABLED
+      value: "${SUPABASE_OAUTH_GITLAB_ENABLED}"
+    - name: GOTRUE_EXTERNAL_GITLAB_CLIENT_ID
+      value: "${SUPABASE_OAUTH_GITLAB_CLIENT_ID}"
+    - name: GOTRUE_EXTERNAL_GITLAB_SECRET
+      value: "${SUPABASE_OAUTH_GITLAB_SECRET}"
+    - name: GOTRUE_EXTERNAL_GITLAB_REDIRECT_URI
+      value: "${SUPABASE_OAUTH_CALLBACK_URL}"
+    - name: GOTRUE_EXTERNAL_GITLAB_URL
+      value: "${SUPABASE_GITLAB_URL}"
 
   studio:
     - name: HOSTNAME

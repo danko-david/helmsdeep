@@ -7,6 +7,9 @@ hd_var_defaults()
 	SUPABASE_CHART_VERSION=${SUPABASE_CHART_VERSION:-0.8.0}
 	STORAGE_SIZE=${STORAGE_SIZE:-5Gi}
 	DASHBOARD_USERNAME=${DASHBOARD_USERNAME:-supabase}
+	# false leaves out the dashboard (Studio); the gateway still asks for its login at / (the
+	# chart needs the dashboard secret), behind it there is nothing then
+	SUPABASE_STUDIO=${SUPABASE_STUDIO:-true}
 
 	# the address users reach the API gateway (kong) on, without $HOST it is the forward_api_port one
 	if [ -z "$SUPABASE_PUBLIC_URL" ]
@@ -18,7 +21,45 @@ hd_var_defaults()
 			SUPABASE_PUBLIC_URL=http://${HOST}
 		fi
 	fi
+
+	# where auth sends the user back after a login, and which other addresses it may send them to
+	SUPABASE_SITE_URL=${SUPABASE_SITE_URL:-$SUPABASE_PUBLIC_URL}
+	SUPABASE_REDIRECT_URLS=${SUPABASE_REDIRECT_URLS:-*}
+	SUPABASE_ANONYMOUS_USERS=${SUPABASE_ANONYMOUS_USERS:-false}
+	# a signed in user may link further logins (another provider, or email to an anonymous user)
+	SUPABASE_MANUAL_LINKING=${SUPABASE_MANUAL_LINKING:-false}
+	# the header auth reads the client address from for its per-address rate limits; without one
+	# it does not limit by address at all. Its first address is used, so the proxy in front must
+	# overwrite a value sent by the client (traefik does unless it trusts the sender)
+	SUPABASE_RATE_LIMIT_HEADER=${SUPABASE_RATE_LIMIT_HEADER:-X-Forwarded-For}
+	SUPABASE_GITLAB_URL=${SUPABASE_GITLAB_URL:-https://gitlab.com}
+	# a database function auth calls for every access token it issues, to add claims, as
+	# pg-functions://postgres/public/custom_access_token_hook; empty: none
+	SUPABASE_ACCESS_TOKEN_HOOK=${SUPABASE_ACCESS_TOKEN_HOOK:-}
+	if [ -z "$SUPABASE_ACCESS_TOKEN_HOOK" ]
+	then
+		SUPABASE_ACCESS_TOKEN_HOOK_ENABLED=false
+	else
+		SUPABASE_ACCESS_TOKEN_HOOK_ENABLED=true
+	fi
+
+	# the mail server auth sends confirmations, password resets and magic links through; without
+	# one, an email sign-up is confirmed at once and no mail can be sent. The password is kept in
+	# the cluster with set_smtp_password, a server without login (dev/mailpit) needs none.
+	SUPABASE_SMTP_HOST=${SUPABASE_SMTP_HOST:-}
+	SUPABASE_SMTP_PORT=${SUPABASE_SMTP_PORT:-587}
+	SUPABASE_SMTP_USER=${SUPABASE_SMTP_USER:-}
+	SUPABASE_SMTP_ADMIN_EMAIL=${SUPABASE_SMTP_ADMIN_EMAIL:-noreply@localhost}
+	SUPABASE_SMTP_SENDER_NAME=${SUPABASE_SMTP_SENDER_NAME:-Supabase}
+	if [ -z "$SUPABASE_SMTP_HOST" ]
+	then
+		SUPABASE_MAILER_AUTOCONFIRM=${SUPABASE_MAILER_AUTOCONFIRM:-true}
+	else
+		SUPABASE_MAILER_AUTOCONFIRM=${SUPABASE_MAILER_AUTOCONFIRM:-false}
+	fi
 }
+
+SUPABASE_OAUTH_PROVIDERS="google facebook github gitlab"
 
 supabase_b64url()
 {
@@ -78,14 +119,106 @@ supabase_load_keys()
 	fi
 }
 
+supabase_load_oauth()
+{
+	# Login providers are enabled by storing their client in the ${RELEASE}-hd-oauth secret
+	# (set_oauth). A provider without a client stays disabled.
+	local secret="${RELEASE}-hd-oauth"
+	local line
+	if k get secret "$secret" -n "$NAMESPACE" > /dev/null 2>&1
+	then
+		while read -r line
+		do
+			export "SUPABASE_OAUTH_$line"
+		done < <(k get secret "$secret" -n "$NAMESPACE" -o go-template='{{range $k, $v := .data}}{{$k}}={{$v | base64decode}}{{"\n"}}{{end}}')
+	fi
+
+	local p P id_var
+	for p in $SUPABASE_OAUTH_PROVIDERS
+	do
+		P=${p^^}
+		id_var=SUPABASE_OAUTH_${P}_CLIENT_ID
+		if [ -z "${!id_var}" ]
+		then
+			export SUPABASE_OAUTH_${P}_ENABLED=false
+		else
+			export SUPABASE_OAUTH_${P}_ENABLED=true
+		fi
+	done
+	export SUPABASE_OAUTH_CALLBACK_URL="${SUPABASE_PUBLIC_URL}/auth/v1/callback"
+}
+
+supabase_load_smtp()
+{
+	# the password of the mail server, if set_smtp_password stored one
+	local secret="${RELEASE}-hd-smtp"
+	SUPABASE_SMTP_PASSWORD=
+	if k get secret "$secret" -n "$NAMESPACE" > /dev/null 2>&1
+	then
+		SUPABASE_SMTP_PASSWORD=$(k get secret "$secret" -n "$NAMESPACE" -o go-template='{{.data.password | base64decode}}') || return 1
+	fi
+	export SUPABASE_SMTP_PASSWORD
+}
+
+set_smtp_password()
+{
+	_rh_try_ret_help 'Store the password of $SUPABASE_SMTP_USER at the mail server $SUPABASE_SMTP_HOST, read from stdin; redeploy to apply'
+	hd_manage_vars
+	local password
+	read -r password
+	if [ -z "$password" ]
+	then
+		echo "[ERROR] No password on stdin"
+		return 1
+	fi
+	kns $NAMESPACE
+	local secret="${RELEASE}-hd-smtp"
+	k delete secret "$secret" -n "$NAMESPACE" --ignore-not-found > /dev/null || return 1
+	k create secret generic "$secret" -n "$NAMESPACE" --from-literal=password="$password" > /dev/null || return 1
+	echo "The mail password is stored, redeploy to apply."
+}
+
+set_oauth()
+{
+	_rh_try_ret_help 'Enable login with provider $1 (google, facebook, github, gitlab) using OAuth client id $2, the client secret is read from stdin; redeploy to apply'
+	hd_manage_vars
+	local p=$1
+	local P=${p^^}
+	if [[ " $SUPABASE_OAUTH_PROVIDERS " != *" $p "* ]] || [ -z "$2" ]
+	then
+		echo "Usage: set_oauth <$SUPABASE_OAUTH_PROVIDERS> <client id>, client secret on stdin"
+		return 1
+	fi
+	local client_secret
+	read -r client_secret
+	if [ -z "$client_secret" ]
+	then
+		echo "[ERROR] No client secret on stdin"
+		return 1
+	fi
+	kns $NAMESPACE
+	local secret="${RELEASE}-hd-oauth"
+	k get secret "$secret" -n "$NAMESPACE" > /dev/null 2>&1 || k create secret generic "$secret" -n "$NAMESPACE" || return 1
+	k patch secret "$secret" -n "$NAMESPACE" --type merge -p "$(printf '{"stringData":{"%s_CLIENT_ID":"%s","%s_SECRET":"%s"}}' "$P" "$2" "$P" "$client_secret")" > /dev/null || return 1
+	echo "Login with $p is set, redeploy to apply. Callback URL to register at the provider: ${SUPABASE_PUBLIC_URL}/auth/v1/callback"
+}
+
 deploy()
 {
-	_rh_try_ret_help 'Deploy supabase from the community helm chart as $RELEASE (default: supabase), with $HOST ingress if specified'
+	_rh_try_ret_help 'Deploy supabase from the community helm chart as $RELEASE (default: supabase), without ingress (point one at the ${RELEASE}-supabase-kong service, port 8000)'
 	hd_manage_vars
 	kns $NAMESPACE
 	supabase_load_keys || return 1
-	hd_deploy_chart $RELEASE supabase supabase-values.yml --repo $SUPABASE_CHART_REPO --version $SUPABASE_CHART_VERSION || return 1
-	SERVICE=${RELEASE}-supabase-kong PORT=8000 hammerhand u ingress/traefik ing_srv_short
+	supabase_load_oauth || return 1
+	supabase_load_smtp || return 1
+	local studio=()
+	if [ "$SUPABASE_STUDIO" = false ]
+	then
+		studio=(--set deployment.studio.enabled=false)
+	fi
+	# helm takes a chart name that is also a directory of the current one as a local chart, and a
+	# project using supabase often has a supabase/ directory: run it from the unit's directory
+	(cd "$HD_UNIT_DIR" && hd_deploy_chart $RELEASE supabase supabase-values.yml --repo $SUPABASE_CHART_REPO --version $SUPABASE_CHART_VERSION "${studio[@]}") || return 1
 }
 
 print_keys()
@@ -103,13 +236,43 @@ DB password:        ${SUPABASE_DB_PASSWORD}
 EOF
 }
 
+print_auth()
+{
+	_rh_try_ret_help 'Print the login settings of $RELEASE: site URL, anonymous users, enabled providers and the callback URL to register at them'
+	hd_manage_vars
+	supabase_load_oauth || return 1
+	local p en
+	echo "Site URL:          ${SUPABASE_SITE_URL}"
+	echo "Redirect URLs:     ${SUPABASE_REDIRECT_URLS}"
+	echo "Anonymous users:   ${SUPABASE_ANONYMOUS_USERS}"
+	echo "Manual linking:    ${SUPABASE_MANUAL_LINKING}"
+	echo "Rate limit header: ${SUPABASE_RATE_LIMIT_HEADER}"
+	echo "Callback URL:      ${SUPABASE_OAUTH_CALLBACK_URL}"
+	for p in $SUPABASE_OAUTH_PROVIDERS
+	do
+		en=SUPABASE_OAUTH_${p^^}_ENABLED
+		echo "Login with $p: ${!en}"
+	done
+}
+
 check()
 {
-	_rh_try_ret_help 'Wait for $RELEASE to start, then check that the dashboard answers on $SUPABASE_PUBLIC_URL (default: http://$HOST)'
+	_rh_try_ret_help 'Wait for $RELEASE to start, then check that the dashboard (the REST API without Studio) answers on $SUPABASE_PUBLIC_URL (default: http://$HOST)'
 	hd_manage_vars
 	supabase_load_keys || return 1
 	k rollout status statefulset/${RELEASE}-supabase-db -n ${NAMESPACE} --timeout=600s || return 1
 	k rollout status deployment/${RELEASE}-supabase-kong -n ${NAMESPACE} --timeout=600s || return 1
+	if [ "$SUPABASE_STUDIO" = false ]
+	then
+		k rollout status deployment/${RELEASE}-supabase-rest -n ${NAMESPACE} --timeout=600s || return 1
+		if ! curl -s --fail -o /dev/null -H "apikey: ${SUPABASE_ANON_KEY}" "${SUPABASE_PUBLIC_URL}/rest/v1/"
+		then
+			echo "API failed: ${SUPABASE_PUBLIC_URL}/rest/v1/"
+			return 1
+		fi
+		echo "API is up: ${SUPABASE_PUBLIC_URL}"
+		return 0
+	fi
 	k rollout status deployment/${RELEASE}-supabase-studio -n ${NAMESPACE} --timeout=600s || return 1
 	if ! curl -sL --fail -o /dev/null -u "${DASHBOARD_USERNAME}:${SUPABASE_DASHBOARD_PASSWORD}" "${SUPABASE_PUBLIC_URL}"
 	then
@@ -117,6 +280,24 @@ check()
 		return 1
 	fi
 	echo "Dashboard is up: ${SUPABASE_PUBLIC_URL}"
+}
+
+migrate()
+{
+	_rh_try_ret_help 'Apply the *.sql files of directory $1, in name order and in one transaction, to the database of $RELEASE, then reload the API schema'
+	hd_manage_vars
+	local dir=$1
+	if [ -z "$dir" ] || ! ls "$dir"/*.sql > /dev/null 2>&1
+	then
+		echo "Usage: migrate <directory with *.sql files>"
+		return 1
+	fi
+	(echo 'set client_min_messages = warning;'; cat "$dir"/*.sql) | k exec -i -n "$NAMESPACE" "${RELEASE}-supabase-db-0" -c supabase-db -- \
+		psql -U postgres -d postgres -v ON_ERROR_STOP=1 --single-transaction -q -f - || return 1
+	# the REST API serves new tables and functions after reloading its schema cache
+	k exec -i -n "$NAMESPACE" "${RELEASE}-supabase-db-0" -c supabase-db -- \
+		psql -U postgres -d postgres -q -c "notify pgrst, 'reload schema'" || return 1
+	echo "Applied: $(cd "$dir" && ls *.sql | tr '\n' ' ')"
 }
 
 forward_api_port()
