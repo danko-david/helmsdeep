@@ -148,6 +148,89 @@ test_unknown_unit_fails_and_lists_the_available_ones()
 	assert_contains "$out" "project/site"
 }
 
+fake_kubectl()
+{
+	# a kubectl in $HOME/bin that writes its arguments to $HOME/kubectl.log: the IPFS daemonset
+	# is there when $HOME/ds exists, its pod is ipfs-a, an exec into it reads stdin and answers
+	# bafy-from-cluster, what is applied goes to $HOME/applied.yml
+	mkdir -p $HOME/bin
+	cat << 'END' > $HOME/bin/kubectl
+#!/bin/bash
+echo "$@" >> $HOME/kubectl.log
+case "$*" in
+	*"get daemonset"*) [ -e $HOME/ds ] ;;
+	*"get pods"*) echo ipfs-a ;;
+	exec*|*" exec "*) cat > /dev/null; echo bafy-from-cluster ;;
+	*apply*) cat >> $HOME/applied.yml ;;
+	*) true ;;
+esac
+END
+	chmod +x $HOME/bin/kubectl
+}
+
+skip_without_kubectl()
+{
+	command -v kubectl > /dev/null || { echo "skipped: kubectl is not installed"; exit 0; }
+}
+
+KUBECONFIG_OF_A_PIPELINE='apiVersion: v1
+kind: Config
+clusters:
+- {name: c, cluster: {server: "https://192.0.2.1:6443"}}
+users:
+- {name: u, user: {token: t}}
+contexts:
+- {name: named-elsewhere, context: {cluster: c, user: u}}
+current-context: named-elsewhere'
+
+test_ci_kubeconfig_writes_the_variable_named_by_k8s_config_var_with_the_context_k8s_cluster()
+{
+	skip_without_kubectl
+	K8S_CONFIG_STAGING="$KUBECONFIG_OF_A_PIPELINE" K8S_CONFIG_VAR=K8S_CONFIG_STAGING K8S_CLUSTER=staging $HH ci_kubeconfig || exit 1
+	out=$(kubectl config get-contexts -o name)
+	assert_contains "$out" "staging"
+	assert_not_contains "$out" "named-elsewhere"
+	[ "$(stat -c %a $HOME/.kube/config)" = 600 ] || { echo "the kubeconfig is readable by others"; exit 1; }
+}
+
+test_ci_kubeconfig_without_a_kubeconfig_fails_and_names_the_empty_variable()
+{
+	if out=$(K8S_CONFIG_VAR=K8S_CONFIG_STAGING $HH ci_kubeconfig 2>&1)
+	then
+		echo "ci_kubeconfig went on without a kubeconfig"
+		exit 1
+	fi
+	assert_contains "$out" "K8S_CONFIG_STAGING is empty"
+	[ ! -e $HOME/.kube/config ] || { echo "a kubeconfig was written"; exit 1; }
+}
+
+test_ipfs_ensure_service_deploys_the_node_where_it_is_missing()
+{
+	fake_kubectl
+	PATH=$HOME/bin:$PATH NAMESPACE=ipfs $HH u service/ipfs ensure_service > /dev/null || exit 1
+	assert_contains "$(cat $HOME/applied.yml)" "name: ipfs-node"
+	assert_contains "$(cat $HOME/kubectl.log)" "rollout status daemonset/ipfs-node -n ipfs"
+}
+
+test_ipfs_ensure_service_leaves_a_running_node_alone()
+{
+	fake_kubectl
+	touch $HOME/ds
+	PATH=$HOME/bin:$PATH NAMESPACE=ipfs $HH u service/ipfs ensure_service > /dev/null || exit 1
+	[ ! -e $HOME/applied.yml ] || { echo "the node was deployed again"; exit 1; }
+}
+
+test_deploy_folder_to_ipfs_on_the_cluster_needs_no_local_ipfs_and_serves_the_cid_of_the_cluster()
+{
+	fake_kubectl
+	mkdir site && echo hello > site/index.html
+	# no local ipfs on this PATH
+	PATH=$HOME/bin:/usr/bin:/bin IPFS_UPLOAD=cluster PRE_PIN=true NAMESPACE=ipfs $HH u service/ipfs deploy_folder_to_ipfs site www.example.com example > /dev/null || exit 1
+	assert_contains "$(cat $HOME/applied.yml)" "bafy-from-cluster"
+	assert_contains "$(cat $HOME/applied.yml)" "www.example.com"
+	assert_contains "$(cat $HOME/kubectl.log)" "exec -i ipfs-a -n ipfs -- ipfs pin add bafy-from-cluster"
+}
+
 ################################## runner ######################################
 
 TESTS="$@"

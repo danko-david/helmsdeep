@@ -143,6 +143,19 @@ deploy_service()
 	hd_env_apply_config ipfs.yml
 }
 
+ensure_service()
+{
+	_rh_try_ret_help 'Deploy the IPFS node (deploy_service) into $NAMESPACE unless it runs there already, and wait until it is ready'
+	hd_manage_vars
+	if k get daemonset ipfs-node -n ${NAMESPACE} > /dev/null 2>&1
+	then
+		echo "[INFO] IPFS node runs in ${NAMESPACE} already"
+		return 0
+	fi
+	deploy_service || return 1
+	k rollout status daemonset/ipfs-node -n ${NAMESPACE} --timeout=300s
+}
+
 add_dir()
 {
 	_rh_try_ret_help 'Add the directory $1 to an IPFS node of the cluster (CID version 1, pinned there) and print its CID; serve it with serve_page, then pin copies it to the other nodes'
@@ -181,7 +194,7 @@ IPFS()
 
 deploy_folder_to_ipfs()
 {
-    _rh_try_ret_help 'Takes $1 dir, uploads to ipfs, If PRE_PIN is true, pins before, then deploy to the specified $2 host, wtih $3 ingress name'
+    _rh_try_ret_help 'Takes $1 dir, uploads to ipfs, If PRE_PIN is true, pins before, then deploy to the specified $2 host, wtih $3 ingress name. IPFS_UPLOAD=cluster adds the dir on an IPFS node of the cluster (add_dir) instead of the local ipfs node, nothing runs locally then (a pipeline)'
     local TARGET_DIR="$1"
     local INGRESS_HOST="$2"
     local INGRESS_NAME="$3"
@@ -198,8 +211,8 @@ deploy_folder_to_ipfs()
         return 1
     fi
 
-    if ! command -v ipfs &> /dev/null; then
-        echo "[ERROR] Local 'ipfs' command line tool not found in PATH."
+    if [ "$IPFS_UPLOAD" != cluster ] && ! command -v ipfs &> /dev/null; then
+        echo "[ERROR] Local 'ipfs' command line tool not found in PATH (IPFS_UPLOAD=cluster adds the dir on the cluster instead)."
         return 1
     fi
 
@@ -219,7 +232,11 @@ deploy_folder_to_ipfs()
     echo "[INFO] Uploading folder to IPFS..."
     # The last line of 'ipfs add -r -q' output always contains the root directory hash
     local IPFS_ADD_OUTPUT
-    IPFS_ADD_OUTPUT=$(IPFS add -r -q "$TARGET_DIR")
+    if [ "$IPFS_UPLOAD" = cluster ]; then
+        IPFS_ADD_OUTPUT=$(add_dir "$TARGET_DIR") || return 1
+    else
+        IPFS_ADD_OUTPUT=$(IPFS add -r -q "$TARGET_DIR")
+    fi
     
     local NEW_CID
     NEW_CID=$(echo "$IPFS_ADD_OUTPUT" | tail -n 1)
