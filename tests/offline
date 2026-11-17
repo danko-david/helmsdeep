@@ -152,7 +152,7 @@ fake_kubectl()
 {
 	# a kubectl in $HOME/bin that writes its arguments to $HOME/kubectl.log: the IPFS daemonset
 	# is there when $HOME/ds exists, its pod is ipfs-a, an exec into it reads stdin and answers
-	# bafy-from-cluster, what is applied goes to $HOME/applied.yml
+	# bafy-from-cluster (a pin reads nothing), what is applied goes to $HOME/applied.yml
 	mkdir -p $HOME/bin
 	cat << 'END' > $HOME/bin/kubectl
 #!/bin/bash
@@ -160,6 +160,7 @@ echo "$@" >> $HOME/kubectl.log
 case "$*" in
 	*"get daemonset"*) [ -e $HOME/ds ] ;;
 	*"get pods"*) echo ipfs-a ;;
+	*"pin add"*) echo pinned ;;
 	exec*|*" exec "*) cat > /dev/null; echo bafy-from-cluster ;;
 	*apply*) cat >> $HOME/applied.yml ;;
 	*) true ;;
