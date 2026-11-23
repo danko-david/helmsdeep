@@ -68,6 +68,35 @@ run_tests()
 	${HELPER_ROOT}/tests/offline "$@"
 }
 
+ci_kubeconfig()
+{
+	_rh_try_ret_help 'For a pipeline: write ~/.kube/config from $K8S_CONFIG, or from the variable named by $K8S_CONFIG_VAR (K8S_CONFIG_VAR=K8S_CONFIG_PROD), name its context $K8S_CLUSTER if set, and point the name kubernetes at the address of $K8S_HOST if set (for a kubeconfig whose server is https://kubernetes:6443)'
+	local config=${K8S_CONFIG:-${K8S_CONFIG_VAR:+${!K8S_CONFIG_VAR}}}
+	if [ -z "$config" ]
+	then
+		echo "[ERROR] No kubeconfig: set K8S_CONFIG, or K8S_CONFIG_VAR to the name of the variable that holds it${K8S_CONFIG_VAR:+ ($K8S_CONFIG_VAR is empty)}"
+		return 1
+	fi
+	mkdir -p ~/.kube
+	printf '%s\n' "$config" > ~/.kube/config
+	chmod 600 ~/.kube/config
+	# whatever the context is called in the variable, the deployment refers to it as K8S_CLUSTER
+	if [ -n "$K8S_CLUSTER" ] && ! kubectl config get-contexts -o name | grep -qxF "$K8S_CLUSTER"
+	then
+		kubectl config rename-context "$(kubectl config current-context)" "$K8S_CLUSTER" > /dev/null || return 1
+	fi
+	if [ -n "$K8S_HOST" ]
+	then
+		local ip=$(getent hosts "$K8S_HOST" | awk '{print $1; exit}')
+		if [ -z "$ip" ]
+		then
+			echo "[ERROR] K8S_HOST $K8S_HOST does not resolve"
+			return 1
+		fi
+		grep -qxF "$ip kubernetes" /etc/hosts || echo "$ip kubernetes" >> /etc/hosts
+	fi
+}
+
 
 _rh_try_ret_help()
 {

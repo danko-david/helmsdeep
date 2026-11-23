@@ -65,6 +65,10 @@ INGRESS_NAME=szabilinux INGRESS_HOST=szabilinux.${DOMAIN_ROOT} IPFS_CID=bafybeig
 CID=$(hammerhand u service/ipfs add_dir ./dist)
 INGRESS_NAME=mysite INGRESS_HOST=mysite.${DOMAIN_ROOT} IPFS_CID=$CID hammerhand u service/ipfs serve_page
 INGRESS_NAME=ipfs-direct-gateway INGRESS_HOST=ipfs.${DOMAIN_ROOT} SERVICE=ipfs-service PORT=8080 hammerhand u ingress/traefik ing_srv_host
+# the same in one step from a pipeline: the IPFS node where the cluster has none, then the site added
+# on a node of the cluster (IPFS_UPLOAD=cluster, no local ipfs needed), pinned on every node and served
+hammerhand u service/ipfs ensure_service
+IPFS_UPLOAD=cluster PRE_PIN=true hammerhand u service/ipfs deploy_folder_to_ipfs ./dist mysite.${DOMAIN_ROOT} mysite
 
 # deploys a supabase stack (community helm chart), then an ingress on its API gateway, the dashboard is served there too
 # keys and passwords are generated on the first deploy and kept in the cluster; SUPABASE_STUDIO=false leaves out the dashboard
@@ -91,6 +95,19 @@ HOST=test.${DOMAIN_ROOT} hd u apps/testwebapp deploy
 
 # deploys static file hosting
 HOST=files.${DOMAIN_ROOT} NAME=files DIR_LISTING=true SERVE_PATH=/static_files hammerhand u tools/servedir deploy
+```
+
+## In a pipeline
+
+`hammerhand ci_kubeconfig` writes `~/.kube/config` of the job from a CI variable: `K8S_CONFIG`
+holds the kubeconfig, or `K8S_CONFIG_VAR` names the variable that does, so a project can keep one
+variable per cluster and choose it in its own settings (`K8S_CONFIG_VAR=K8S_CONFIG_PROD`). The
+context is renamed to `K8S_CLUSTER` when that is set, whatever it is called in the variable.
+`K8S_HOST` points the name `kubernetes` at that host's address in `/etc/hosts`, for a kubeconfig
+whose server is `https://kubernetes:6443`.
+
+```
+K8S_CONFIG_VAR=K8S_CONFIG_PROD K8S_CLUSTER=prod hammerhand ci_kubeconfig
 ```
 
 ## Your own units and customizers
