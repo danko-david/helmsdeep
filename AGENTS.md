@@ -93,7 +93,7 @@ deploy()
 | --- | --- |
 | `K8S_CLUSTER` | kubectl / helm context to use. Unset means the current context. |
 | `NAMESPACE` | Target namespace, created on demand. Default `default`. |
-| `STORAGE_CLASS` | Default `local-path`. |
+| `STORAGE_CLASS` | Default `local-path`; kind names its local-path class `standard`. |
 | `KUST` | Space-separated customizer names without the `kust_` prefix. Switches apply to the kustomize path. `hammerhand kust` lists them. |
 | `HD_STRICT` | Non-empty: `set -e`, and an unknown customizer is an error instead of a warning. |
 | `VERBOSE` | Non-empty: print each `hammerhand` / `hd` invocation. |

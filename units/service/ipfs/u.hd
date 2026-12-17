@@ -145,12 +145,18 @@ deploy_service()
 
 ensure_service()
 {
-	_rh_try_ret_help 'Deploy the IPFS node (deploy_service) into $NAMESPACE unless it runs there already, and wait until it is ready'
+	_rh_try_ret_help 'Deploy the IPFS node (deploy_service) into $NAMESPACE unless it runs there already with every pod ready, and wait until it is ready'
 	hd_manage_vars
-	if k get daemonset ipfs-node -n ${NAMESPACE} > /dev/null 2>&1
+	local ready
+	if ready=$(k get daemonset ipfs-node -n ${NAMESPACE} -o jsonpath='{.status.numberReady}/{.status.desiredNumberScheduled}' 2> /dev/null)
 	then
-		echo "[INFO] IPFS node runs in ${NAMESPACE} already"
-		return 0
+		if [ "${ready%/*}" = "${ready#*/}" ] && [ "${ready%/*}" != 0 ]
+		then
+			echo "[INFO] IPFS node runs in ${NAMESPACE} already"
+			return 0
+		fi
+		# a node that never started (a storage class the cluster lacks) is deployed again with the settings of now
+		echo "[WARNING] IPFS node in ${NAMESPACE} is not ready (${ready:-?} pods ready): deploying it again"
 	fi
 	deploy_service || return 1
 	k rollout status daemonset/ipfs-node -n ${NAMESPACE} --timeout=300s
