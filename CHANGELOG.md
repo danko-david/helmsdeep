@@ -3,6 +3,9 @@
 Versions before `1.0.0` are prototypes. Versions up to `0.5.0` were reconstructed from the git
 history and are not tagged.
 
+0.6.1:
+	- Fix: `apps/supabase deploy` failed in a fresh clone, the post-renderer `kong-cors` was not executable in git.
+
 0.6.0:
 	- `ci_kubeconfig`: writes the kubeconfig of a pipeline job from `K8S_CONFIG`, or from the variable named by `K8S_CONFIG_VAR`, with its context renamed to `K8S_CLUSTER`; `K8S_HOST` points the name `kubernetes` at that host.
 	- `service/ipfs ensure_service`: deploys the IPFS node unless it runs in the namespace already, and waits for it. A node whose pods are not all ready (it never started, for example on a storage class the cluster lacks) is deployed again with the current settings.

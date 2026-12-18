@@ -275,6 +275,16 @@ test_supabase_kong_cors_without_origins_leaves_the_manifests_as_they_are()
 	[ "$(echo "$in" | SUPABASE_CORS_ORIGINS= $ROOT/units/apps/supabase/kong-cors)" = "$in" ]
 }
 
+test_the_scripts_are_executable_in_git()
+{
+	# core.fileMode is off in some checkouts: the mode git records is what a clone gets
+	git -C $ROOT rev-parse 2> /dev/null || return 0
+	for f in hammerhand tests/offline units/apps/supabase/kong-cors
+	do
+		[ "$(git -C $ROOT ls-files -s $f | cut -c1-6)" = 100755 ] || { echo "$f is not executable in git: git update-index --chmod=+x $f"; return 1; }
+	done
+}
+
 ################################## runner ######################################
 
 TESTS="$@"
