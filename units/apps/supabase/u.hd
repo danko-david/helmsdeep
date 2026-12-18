@@ -206,6 +206,37 @@ set_oauth()
 	echo "Login with $p is set, redeploy to apply. Callback URL to register at the provider: ${SUPABASE_PUBLIC_URL}/auth/v1/callback"
 }
 
+supabase_kong_cors()
+{
+	# With SUPABASE_CORS_ORIGINS, the gateway answers browsers of those origins only: the chart's
+	# own Kong configuration, rendered with helm template ($@: the options of the deploy), gets them
+	# on its cors plugins (kong-cors) and is applied as the ConfigMap ${RELEASE}-kong-cors, outside
+	# the release; SUPABASE_KONG_ARGS points the chart at it (deployment.kong.configMapRef) and puts
+	# its checksum on the gateway's pod, so a change of the origins restarts it. Works with helm 3
+	# and 4 alike (helm 4 runs only plugins as post-renderers). Empty: the chart's own configuration.
+	SUPABASE_KONG_ARGS=()
+	if [ -z "$SUPABASE_CORS_ORIGINS" ]
+	then
+		return 0
+	fi
+	local values config
+	values=$(mktemp)
+	envsubst < "$HD_UNIT_DIR/supabase-values.yml" > "$values"
+	config=$(cd "$HD_UNIT_DIR" && helm template "$RELEASE" supabase --repo $SUPABASE_CHART_REPO --version $SUPABASE_CHART_VERSION \
+		--namespace "$NAMESPACE" -f "$values" "$@" --show-only templates/kong/config.yaml)
+	local ret=$?
+	rm "$values"
+	if [ $ret != 0 ] || [ -z "$config" ]
+	then
+		echo "[ERROR] helm template gave no Kong configuration of the chart $SUPABASE_CHART_VERSION (templates/kong/config.yaml), so the origins can not be set: is the chart reachable at $SUPABASE_CHART_REPO?"
+		return 1
+	fi
+	config=$(echo "$config" | "$HD_UNIT_DIR/kong-cors" | sed "s/^  name: .*/  name: ${RELEASE}-kong-cors/") || return 1
+	echo "$config" | k apply -n "$NAMESPACE" -f - || return 1
+	SUPABASE_KONG_ARGS=(--set "deployment.kong.configMapRef=${RELEASE}-kong-cors"
+		--set-string "deployment.kong.podAnnotations.helmsdeep/kong-cors=$(echo "$config" | sha256sum | cut -c1-16)")
+}
+
 supabase_reinstall_unstarted()
 {
 	# A release whose database claim never got a volume because it asks for another storage class
@@ -240,11 +271,11 @@ deploy()
 	then
 		studio=(--set deployment.studio.enabled=false)
 	fi
+	supabase_kong_cors "${studio[@]}" || return 1
 	# helm takes a chart name that is also a directory of the current one as a local chart, and a
 	# project using supabase often has a supabase/ directory: run it from the unit's directory
-	# kong-cors puts SUPABASE_CORS_ORIGINS on the cors plugins of the gateway
 	(cd "$HD_UNIT_DIR" && hd_deploy_chart $RELEASE supabase supabase-values.yml --repo $SUPABASE_CHART_REPO --version $SUPABASE_CHART_VERSION \
-		--post-renderer "$HD_UNIT_DIR/kong-cors" "${studio[@]}") || return 1
+		"${studio[@]}" "${SUPABASE_KONG_ARGS[@]}") || return 1
 }
 
 print_keys()

@@ -150,7 +150,8 @@ test_unknown_unit_fails_and_lists_the_available_ones()
 
 fake_kubectl()
 {
-	# a kubectl in $HOME/bin that writes its arguments to $HOME/kubectl.log: the IPFS daemonset
+	# a kubectl in $HOME/bin that writes its arguments to $HOME/kubectl.log: supabase has its keys and
+	# no other secret, its database claim is $HOME/pvc (phase and storage class), the IPFS daemonset
 	# is there when $HOME/ds exists, which holds its ready/desired pods, its pod is ipfs-a, an exec into it reads stdin and answers
 	# bafy-from-cluster (a pin reads nothing), what is applied goes to $HOME/applied.yml
 	mkdir -p $HOME/bin
@@ -159,7 +160,9 @@ fake_kubectl()
 echo "$@" >> $HOME/kubectl.log
 case "$*" in
 	*"get daemonset"*) [ -e $HOME/ds ] && cat $HOME/ds ;;
-	*"get pvc"*) [ -e $HOME/pvc ] && cat $HOME/pvc ;;
+	*"get pvc"*) [ ! -e $HOME/pvc ] || cat $HOME/pvc ;;
+	*"get secret supabase-hd-keys"*) echo SUPABASE_JWT_SECRET=a-test-secret ;;
+	*"get secret"*) exit 1 ;;
 	*"get pods"*) echo ipfs-a ;;
 	*"pin add"*) echo pinned ;;
 	exec*|*" exec "*) cat > /dev/null; echo bafy-from-cluster ;;
@@ -261,21 +264,52 @@ test_supabase_kong_cors_puts_the_origins_on_every_cors_plugin_with_their_dots_es
 	echo "$out" | grep -qx '      - name: key-auth' || { echo "$out"; return 1; }
 }
 
-test_supabase_kong_cors_restarts_only_the_gateway_when_the_origins_change()
-{
-	local out
-	out=$(printf -- '---\nkind: Deployment\nmetadata:\n  name: x-supabase-functions\nspec:\n        checksum/config: aa\n---\nkind: Deployment\nmetadata:\n  name: x-supabase-kong\nspec:\n        checksum/config: bb\n' \
-		| SUPABASE_CORS_ORIGINS='https://a.example' $ROOT/units/apps/supabase/kong-cors) || return 1
-	[ "$(echo "$out" | grep -c 'cors-origins')" = 1 ] || { echo "$out"; return 1; }
-	echo "$out" | grep -A1 'checksum/config: bb' | grep -qxF '        helmsdeep/cors-origins: "https://a.example"' || { echo "$out"; return 1; }
-}
-
 fake_helm()
 {
-	# a helm in $HOME/bin that writes its arguments to $HOME/helm.log
 	mkdir -p $HOME/bin
-	printf '#!/bin/bash\necho "$@" >> $HOME/helm.log\n' > $HOME/bin/helm
+	# a helm in $HOME/bin that writes its arguments to $HOME/helm.log; helm template prints a Kong
+	# ConfigMap as the chart does
+	cat << 'END' > $HOME/bin/helm
+#!/bin/bash
+echo "$@" >> $HOME/helm.log
+if [ "$1" = template ]
+then
+	printf 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: %s-supabase-kong\ndata:\n  kong.yml: |\n    plugins:\n      - name: cors\n' "$2"
+fi
+END
 	chmod +x $HOME/bin/helm
+}
+
+test_supabase_deploy_limits_the_gateway_to_the_origins_through_a_configmap_of_its_own()
+{
+	fake_kubectl
+	fake_helm
+	PATH=$HOME/bin:$PATH NAMESPACE=web SUPABASE_CORS_ORIGINS='https://www.example.org' $HH u apps/supabase deploy > out.log 2>&1 || { cat out.log; exit 1; }
+	assert_contains "$(cat $HOME/applied.yml)" "  name: supabase-kong-cors"
+	assert_contains "$(cat $HOME/applied.yml)" "- 'https://www\.example\.org'"
+	assert_contains "$(cat $HOME/helm.log)" "--show-only templates/kong/config.yaml"
+	assert_contains "$(cat $HOME/helm.log)" "--set deployment.kong.configMapRef=supabase-kong-cors --set-string deployment.kong.podAnnotations.helmsdeep/kong-cors="
+	assert_not_contains "$(cat $HOME/helm.log)" "post-renderer"
+}
+
+test_supabase_deploy_restarts_the_gateway_when_its_origins_change()
+{
+	fake_kubectl
+	fake_helm
+	PATH=$HOME/bin:$PATH NAMESPACE=web SUPABASE_CORS_ORIGINS='https://a.example' $HH u apps/supabase deploy > /dev/null 2>&1 || exit 1
+	PATH=$HOME/bin:$PATH NAMESPACE=web SUPABASE_CORS_ORIGINS='https://b.example' $HH u apps/supabase deploy > /dev/null 2>&1 || exit 1
+	sums=$(grep -o 'helmsdeep/kong-cors=[0-9a-f]*' $HOME/helm.log | sort -u | wc -l)
+	[ "$sums" = 2 ] || { cat $HOME/helm.log; exit 1; }
+}
+
+test_supabase_deploy_without_origins_keeps_the_configuration_of_the_chart()
+{
+	fake_kubectl
+	fake_helm
+	PATH=$HOME/bin:$PATH NAMESPACE=web $HH u apps/supabase deploy > out.log 2>&1 || { cat out.log; exit 1; }
+	assert_not_contains "$(cat $HOME/helm.log)" "template"
+	assert_not_contains "$(cat $HOME/helm.log)" "configMapRef"
+	[ ! -e $HOME/applied.yml ] || assert_not_contains "$(cat $HOME/applied.yml)" "kong-cors"
 }
 
 test_supabase_installs_again_a_release_whose_database_claim_has_another_storage_class_and_no_volume()

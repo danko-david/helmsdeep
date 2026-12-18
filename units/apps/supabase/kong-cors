@@ -1,11 +1,10 @@
 #!/bin/bash
-# Helm post-renderer of the supabase unit: the chart's Kong configuration declares the cors plugin
-# on its routes without settings, which allows every origin. With SUPABASE_CORS_ORIGINS (origins
-# separated by spaces, as https://www.example.org) every one of them gets those origins, so a
-# browser lets only the pages of these sites call the API. Empty: the manifests pass unchanged.
-# Kong reads an origin as a regular expression: its dots are escaped, so www.example.org does not
-# also allow wwwxexample.org. The chart's checksum of the configuration is computed before this
-# runs, so the gateway's pod gets the origins as an annotation too: a change of them restarts it.
+# The origins of the supabase unit on the chart's Kong configuration: reads the ConfigMap the chart
+# renders for the gateway (helm template --show-only templates/kong/config.yaml) and prints it with
+# every cors plugin limited to SUPABASE_CORS_ORIGINS (origins separated by spaces, as
+# https://www.example.org). The chart declares the plugin without settings, which allows every
+# origin. Kong reads an origin as a regular expression: its dots are escaped, so www.example.org
+# does not also allow wwwxexample.org. Empty: the input passes unchanged.
 
 if [ -z "$SUPABASE_CORS_ORIGINS" ]
 then
@@ -13,14 +12,7 @@ then
 fi
 
 awk -v origins="$SUPABASE_CORS_ORIGINS" '
-/^---/ { deployment = 0; kong = 0 }
-/^kind: Deployment/ { deployment = 1 }
-deployment && /^  name: .*-kong$/ { kong = 1 }
 { print }
-kong && /^ *checksum\/config:/ {
-	match($0, /^ */)
-	print substr($0, 1, RLENGTH) "helmsdeep/cors-origins: \"" origins "\""
-}
 /^[ ]*- name: cors[ ]*$/ {
 	match($0, /^ */)
 	indent = substr($0, 1, RLENGTH) "  "

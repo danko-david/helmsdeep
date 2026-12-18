@@ -6,7 +6,7 @@ history and are not tagged.
 0.6.1:
 	- `apps/supabase deploy` installs again a release that never ran because its database claim asks for another storage class than `STORAGE_CLASS` (local-path on a kind cluster, where it is called standard): such a claim never gets a volume and its class can not be changed, so an upgrade failed. The keys stay; a release whose database has its volume is not touched.
 	- README: a Requirements section lists the tools hammerhand needs on the machine that runs it, and which units need which.
-	- Fix: `apps/supabase deploy` failed in a fresh clone, the post-renderer `kong-cors` was not executable in git.
+	- Fix: `apps/supabase deploy` with `SUPABASE_CORS_ORIGINS` failed with helm 4, which takes only plugins as post-renderers ("plugin ... postrenderer/v1 not found"), and in a fresh clone, where `kong-cors` was not executable in git. No post-renderer any more: the chart's Kong configuration is rendered with `helm template`, gets the origins, and is applied as the ConfigMap `<release>-kong-cors`, which the chart uses instead of its own (`deployment.kong.configMapRef`); its checksum on the gateway's pod restarts it when the origins change. Works with helm 3 and 4.
 
 0.6.0:
 	- `ci_kubeconfig`: writes the kubeconfig of a pipeline job from `K8S_CONFIG`, or from the variable named by `K8S_CONFIG_VAR`, with its context renamed to `K8S_CLUSTER`; `K8S_HOST` points the name `kubernetes` at that host.
