@@ -4,6 +4,21 @@ The objective is to standardize Kubernetes deployment templates into parameteriz
 
 This project provides the `hammerhand` CLI tool, which you can symlink into a directory on your $PATH.
 
+## Requirements
+
+On the machine that runs `hammerhand`, Debian package names in parentheses:
+
+| Tool | Needed by |
+| --- | --- |
+| Bash (`bash`) | everything |
+| GNU grep (`grep`), for `grep -P` | everything |
+| `envsubst` (`gettext-base`) | every unit: it fills in the templates |
+| `kubectl` ([install](https://kubernetes.io/docs/tasks/tools/install-kubectl-linux/)), with a context for the cluster | every unit |
+| `helm` ([install](https://helm.sh/docs/intro/install/)) | `apps/supabase` |
+| `openssl` (`openssl`) | `apps/supabase`: generates its keys and passwords |
+| `ipfs` ([kubo](https://docs.ipfs.tech/install/command-line/)) | only the local upload commands of `service/ipfs` (not with `IPFS_UPLOAD=cluster`) |
+
+On Debian: `apt install bash grep gettext-base openssl`, plus kubectl and helm from their install pages.
 
 ## Usage example (prod functions)
 

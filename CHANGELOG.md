@@ -4,6 +4,7 @@ Versions before `1.0.0` are prototypes. Versions up to `0.5.0` were reconstructe
 history and are not tagged.
 
 0.6.1:
+	- README: a Requirements section lists the tools hammerhand needs on the machine that runs it, and which units need which.
 	- Fix: `apps/supabase deploy` failed in a fresh clone, the post-renderer `kong-cors` was not executable in git.
 
 0.6.0:
