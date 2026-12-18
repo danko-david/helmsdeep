@@ -249,6 +249,32 @@ test_deploy_folder_to_ipfs_on_the_cluster_needs_no_local_ipfs_and_serves_the_cid
 	assert_contains "$(cat $HOME/kubectl.log)" "exec -i ipfs-a -n ipfs -- ipfs pin add bafy-from-cluster"
 }
 
+test_supabase_kong_cors_puts_the_origins_on_every_cors_plugin_with_their_dots_escaped()
+{
+	local out
+	out=$(printf '    plugins:\n      - name: cors\n      - name: key-auth\n    plugins:\n      - name: cors\n' \
+		| SUPABASE_CORS_ORIGINS='https://www.example.org http://localhost:5000/' $ROOT/units/apps/supabase/kong-cors) || return 1
+	[ "$(echo "$out" | grep -cxF "            - 'https://www\\.example\\.org'")" = 2 ] || { echo "$out"; return 1; }
+	echo "$out" | grep -qx "            - 'http://localhost:5000'" || { echo "$out"; return 1; }
+	echo "$out" | grep -qx '        config:' || { echo "$out"; return 1; }
+	echo "$out" | grep -qx '      - name: key-auth' || { echo "$out"; return 1; }
+}
+
+test_supabase_kong_cors_restarts_only_the_gateway_when_the_origins_change()
+{
+	local out
+	out=$(printf -- '---\nkind: Deployment\nmetadata:\n  name: x-supabase-functions\nspec:\n        checksum/config: aa\n---\nkind: Deployment\nmetadata:\n  name: x-supabase-kong\nspec:\n        checksum/config: bb\n' \
+		| SUPABASE_CORS_ORIGINS='https://a.example' $ROOT/units/apps/supabase/kong-cors) || return 1
+	[ "$(echo "$out" | grep -c 'cors-origins')" = 1 ] || { echo "$out"; return 1; }
+	echo "$out" | grep -A1 'checksum/config: bb' | grep -qxF '        helmsdeep/cors-origins: "https://a.example"' || { echo "$out"; return 1; }
+}
+
+test_supabase_kong_cors_without_origins_leaves_the_manifests_as_they_are()
+{
+	local in=$'    plugins:\n      - name: cors'
+	[ "$(echo "$in" | SUPABASE_CORS_ORIGINS= $ROOT/units/apps/supabase/kong-cors)" = "$in" ]
+}
+
 ################################## runner ######################################
 
 TESTS="$@"

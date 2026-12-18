@@ -71,7 +71,9 @@ hammerhand u service/ipfs ensure_service
 IPFS_UPLOAD=cluster PRE_PIN=true hammerhand u service/ipfs deploy_folder_to_ipfs ./dist mysite.${DOMAIN_ROOT} mysite
 
 # deploys a supabase stack (community helm chart), then an ingress on its API gateway, the dashboard is served there too
-# keys and passwords are generated on the first deploy and kept in the cluster; SUPABASE_STUDIO=false leaves out the dashboard
+# keys and passwords are generated on the first deploy and kept in the cluster; SUPABASE_STUDIO=false leaves out the dashboard;
+# SUPABASE_CORS_ORIGINS="https://www.example.org https://app.example.org" lets only the pages of these sites call the API
+# from a browser (every origin without it)
 HOST=supabase.${DOMAIN_ROOT} hammerhand u apps/supabase deploy
 HOST=supabase.${DOMAIN_ROOT} SERVICE=supabase-supabase-kong PORT=8000 hammerhand u ingress/traefik ing_srv_short
 # the mails of auth (confirmations, password resets) through a mail server, here the dev/mailpit collector

@@ -10,6 +10,9 @@ hd_var_defaults()
 	# false leaves out the dashboard (Studio); the gateway still asks for its login at / (the
 	# chart needs the dashboard secret), behind it there is nothing then
 	SUPABASE_STUDIO=${SUPABASE_STUDIO:-true}
+	# the origins (https://www.example.org, separated by spaces) whose pages may call the API from a
+	# browser (CORS, kong-cors); empty: every origin, as the chart has it
+	SUPABASE_CORS_ORIGINS=${SUPABASE_CORS_ORIGINS:-}
 
 	# the address users reach the API gateway (kong) on, without $HOST it is the forward_api_port one
 	if [ -z "$SUPABASE_PUBLIC_URL" ]
@@ -218,7 +221,9 @@ deploy()
 	fi
 	# helm takes a chart name that is also a directory of the current one as a local chart, and a
 	# project using supabase often has a supabase/ directory: run it from the unit's directory
-	(cd "$HD_UNIT_DIR" && hd_deploy_chart $RELEASE supabase supabase-values.yml --repo $SUPABASE_CHART_REPO --version $SUPABASE_CHART_VERSION "${studio[@]}") || return 1
+	# kong-cors puts SUPABASE_CORS_ORIGINS on the cors plugins of the gateway
+	(cd "$HD_UNIT_DIR" && hd_deploy_chart $RELEASE supabase supabase-values.yml --repo $SUPABASE_CHART_REPO --version $SUPABASE_CHART_VERSION \
+		--post-renderer "$HD_UNIT_DIR/kong-cors" "${studio[@]}") || return 1
 }
 
 print_keys()

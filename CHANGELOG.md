@@ -31,6 +31,7 @@ history and are not tagged.
 	- README describes how to run the tests in a container; added `CHANGELOG.md`, `AGENTS.md`, `CLAUDE.md`.
 	- The GitLab pipeline runs the offline tests on every push.
 	- Open work is tracked as Backlog.md tickets in `backlog/`.
+	- `apps/supabase`: `SUPABASE_CORS_ORIGINS` (origins separated by spaces) lets only the pages of these sites call the API from a browser: a helm post-renderer (`kong-cors`) puts them on every cors plugin of the gateway, whose chart allows every origin, and on its pod, so a change restarts it. Without it nothing changes.
 
 0.5.0:
 	- Customizers: `KUST="name ..."` patches a unit's output through kustomize before applying, `hammerhand kust` lists them, `HD_STRICT` makes an unknown one an error. Own customizers can be added in the extension directory's `kust.hd`.
