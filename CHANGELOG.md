@@ -4,6 +4,7 @@ Versions before `1.0.0` are prototypes. Versions up to `0.5.0` were reconstructe
 history and are not tagged.
 
 0.6.1:
+	- `apps/supabase deploy` installs again a release that never ran because its database claim asks for another storage class than `STORAGE_CLASS` (local-path on a kind cluster, where it is called standard): such a claim never gets a volume and its class can not be changed, so an upgrade failed. The keys stay; a release whose database has its volume is not touched.
 	- README: a Requirements section lists the tools hammerhand needs on the machine that runs it, and which units need which.
 	- Fix: `apps/supabase deploy` failed in a fresh clone, the post-renderer `kong-cors` was not executable in git.
 

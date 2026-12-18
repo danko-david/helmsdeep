@@ -206,11 +206,32 @@ set_oauth()
 	echo "Login with $p is set, redeploy to apply. Callback URL to register at the provider: ${SUPABASE_PUBLIC_URL}/auth/v1/callback"
 }
 
+supabase_reinstall_unstarted()
+{
+	# A release whose database claim never got a volume because it asks for another storage class
+	# than STORAGE_CLASS (one the cluster lacks: kind calls local-path standard) never ran and holds
+	# no data. The class of a claim can not be changed, so an upgrade can not fix it: the release is
+	# uninstalled with its claims and the deploy installs it again. The keys (${RELEASE}-hd-keys)
+	# are not part of the release and stay. A claim of the right class still waiting for its first
+	# pod, and a bound one, are left alone.
+	hd_manage_vars
+	local claim="${RELEASE}-db" state
+	state=$(k get pvc "$claim" -n "$NAMESPACE" --ignore-not-found -o go-template='{{.status.phase}} {{.spec.storageClassName}}') || return 1
+	if [ "${state%% *}" != Pending ] || [ "${state#* }" = "$STORAGE_CLASS" ]
+	then
+		return 0
+	fi
+	echo "The database claim $claim of $RELEASE never got a volume: it asks for the storage class ${state#* }, this deploy for $STORAGE_CLASS. The release never ran, installing it again"
+	helm ${K8S_CLUSTER:+--kube-context="$K8S_CLUSTER"} uninstall "$RELEASE" -n "$NAMESPACE" --wait || return 1
+	k delete pvc -n "$NAMESPACE" -l app.kubernetes.io/instance="$RELEASE" --wait=true || return 1
+}
+
 deploy()
 {
-	_rh_try_ret_help 'Deploy supabase from the community helm chart as $RELEASE (default: supabase), without ingress (point one at the ${RELEASE}-supabase-kong service, port 8000)'
+	_rh_try_ret_help 'Deploy supabase from the community helm chart as $RELEASE (default: supabase), without ingress (point one at the ${RELEASE}-supabase-kong service, port 8000); a release whose database claim never got a volume of $STORAGE_CLASS is installed again'
 	hd_manage_vars
 	kns $NAMESPACE
+	supabase_reinstall_unstarted || return 1
 	supabase_load_keys || return 1
 	supabase_load_oauth || return 1
 	supabase_load_smtp || return 1

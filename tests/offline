@@ -159,6 +159,7 @@ fake_kubectl()
 echo "$@" >> $HOME/kubectl.log
 case "$*" in
 	*"get daemonset"*) [ -e $HOME/ds ] && cat $HOME/ds ;;
+	*"get pvc"*) [ -e $HOME/pvc ] && cat $HOME/pvc ;;
 	*"get pods"*) echo ipfs-a ;;
 	*"pin add"*) echo pinned ;;
 	exec*|*" exec "*) cat > /dev/null; echo bafy-from-cluster ;;
@@ -267,6 +268,45 @@ test_supabase_kong_cors_restarts_only_the_gateway_when_the_origins_change()
 		| SUPABASE_CORS_ORIGINS='https://a.example' $ROOT/units/apps/supabase/kong-cors) || return 1
 	[ "$(echo "$out" | grep -c 'cors-origins')" = 1 ] || { echo "$out"; return 1; }
 	echo "$out" | grep -A1 'checksum/config: bb' | grep -qxF '        helmsdeep/cors-origins: "https://a.example"' || { echo "$out"; return 1; }
+}
+
+fake_helm()
+{
+	# a helm in $HOME/bin that writes its arguments to $HOME/helm.log
+	mkdir -p $HOME/bin
+	printf '#!/bin/bash\necho "$@" >> $HOME/helm.log\n' > $HOME/bin/helm
+	chmod +x $HOME/bin/helm
+}
+
+test_supabase_installs_again_a_release_whose_database_claim_has_another_storage_class_and_no_volume()
+{
+	fake_kubectl
+	fake_helm
+	echo "Pending local-path" > $HOME/pvc
+	out=$(PATH=$HOME/bin:$PATH NAMESPACE=web STORAGE_CLASS=standard $HH u apps/supabase supabase_reinstall_unstarted) || { echo "$out"; exit 1; }
+	assert_contains "$out" "asks for the storage class local-path, this deploy for standard"
+	assert_contains "$(cat $HOME/helm.log)" "uninstall supabase -n web --wait"
+	assert_contains "$(cat $HOME/kubectl.log)" "delete pvc -n web -l app.kubernetes.io/instance=supabase"
+	assert_not_contains "$(cat $HOME/kubectl.log)" "delete secret"
+}
+
+test_supabase_leaves_a_release_alone_whose_database_has_its_volume()
+{
+	fake_kubectl
+	fake_helm
+	echo "Bound local-path" > $HOME/pvc
+	PATH=$HOME/bin:$PATH NAMESPACE=web STORAGE_CLASS=standard $HH u apps/supabase supabase_reinstall_unstarted || exit 1
+	[ ! -e $HOME/helm.log ] || { cat $HOME/helm.log; exit 1; }
+	assert_not_contains "$(cat $HOME/kubectl.log)" "delete"
+}
+
+test_supabase_leaves_a_database_claim_of_the_right_class_waiting_for_its_first_pod()
+{
+	fake_kubectl
+	fake_helm
+	echo "Pending standard" > $HOME/pvc
+	PATH=$HOME/bin:$PATH NAMESPACE=web STORAGE_CLASS=standard $HH u apps/supabase supabase_reinstall_unstarted || exit 1
+	[ ! -e $HOME/helm.log ] || { cat $HOME/helm.log; exit 1; }
 }
 
 test_supabase_kong_cors_without_origins_leaves_the_manifests_as_they_are()
